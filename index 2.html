@@ -1,0 +1,2551 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Neon Coast</title>
+<meta name="claude:search" content="Neon Coast เกมแอ็กชันโอเพ่นเวิลด์ 3D บนมือถือ มีเนื้อเรื่อง ตัวเอก 2 คน ขับรถ เรือ ไนโตร วิทยุ งานรับส่ง ของสะสม แผนที่ใหญ่ และหนีตำรวจ. A 3D open-world driving and story game in a neon tropical city.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+:root{--ink:#0b1026;--pink:#ff4fa3;--cyan:#38e8ff;--sun:#ffd166;--paper:#f4f7ff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font-family:system-ui,"Noto Sans Thai",sans-serif;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+#touch{position:fixed;inset:0;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+button{font-family:inherit;color:var(--paper);border:0;cursor:pointer;touch-action:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="touch"></div>
+
+<style>
+#map{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:clamp(90px,26vmin,150px);height:clamp(90px,26vmin,150px);border-radius:50%;border:3px solid var(--cyan);box-shadow:0 0 12px var(--cyan);background:var(--ink)}
+#stats{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));text-align:right;text-shadow:0 1px 3px #000}
+#hpbar{width:130px;height:10px;border:1px solid #fff8;border-radius:6px;overflow:hidden;margin-left:auto}
+#hp{height:100%;width:100%;background:linear-gradient(90deg,var(--pink),#ff9a62)}
+#money{font-size:20px;font-weight:800;color:#7dffa8}
+#stars{font-size:17px;letter-spacing:2px;color:#fff5}
+#clock{font-size:12px}
+#goal{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#0b1026b0;border-left:4px solid var(--pink);border-radius:6px;padding:5px 12px;font-size:13px;text-align:center;max-width:44vw}
+#toast{position:absolute;left:50%;top:28%;transform:translateX(-50%);background:#0b1026cc;border:1px solid var(--cyan);border-radius:20px;padding:6px 18px;font-size:15px;opacity:0;transition:opacity .25s;white-space:nowrap}
+#pauseBtn{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(82px + env(safe-area-inset-top));width:42px;height:36px;border-radius:8px;background:#0b1026a0;pointer-events:auto;font-size:16px}
+</style>
+<div id="hud" class="hidden">
+  <canvas id="map" width="150" height="150" style="pointer-events:auto"></canvas>
+  <div id="goal"></div>
+  <div id="stats">
+    <div id="hpbar"><div id="hp"></div></div>
+    <div id="money">฿500</div>
+    <div id="stars">☆☆☆☆☆</div>
+    <div id="clock"></div>
+  </div>
+  <button id="pauseBtn" aria-label="หยุดเกม">❚❚</button>
+  <div id="toast"></div>
+  <div id="vinfo" style="position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);font-size:12px;width:max-content;max-width:56vw;text-align:center;text-shadow:0 1px 3px #000"></div>
+</div>
+
+<style>
+#controls{position:fixed;inset:0;pointer-events:none}
+#joy{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid #fff6;background:#ffffff14;left:calc(26px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom))}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#38e8ffaa}
+.act{position:absolute;border-radius:50%;background:#0b1026a8;border:2px solid var(--cyan);pointer-events:auto;font-size:13px;font-weight:700;width:64px;height:64px}
+.act.on{background:var(--pink)}
+.act.off{opacity:.4;border-color:#fff8}
+#bAttack{right:calc(24px + env(safe-area-inset-right));bottom:calc(60px + env(safe-area-inset-bottom));width:78px;height:78px;border-color:var(--pink)}
+#bJump{right:calc(112px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom))}
+#bCar{right:calc(100px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom))}
+#bBrake{right:calc(24px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));width:56px;height:56px}
+</style>
+<div id="controls" class="hidden">
+  <div id="joy"><div id="knob"></div></div>
+  <button class="act" id="bAttack">ต่อย</button>
+  <button class="act" id="bJump">กระโดด</button>
+  <button class="act off" id="bCar">ขึ้นรถ</button>
+  <button class="act off" id="bBrake">เบรก</button>
+  <button class="act" id="bCam" aria-label="มุมกล้อง" style="right:calc(60px + env(safe-area-inset-right));top:calc(82px + env(safe-area-inset-top));width:42px;height:36px;border-radius:8px">🎥</button>
+  <button class="act hidden" id="bRadio" aria-label="วิทยุ" style="right:calc(110px + env(safe-area-inset-right));top:calc(82px + env(safe-area-inset-top));width:42px;height:36px;border-radius:8px">📻</button>
+  <button class="act hidden" id="bJob" style="left:calc(92px + env(safe-area-inset-left));top:calc(18px + env(safe-area-inset-top) + clamp(90px,26vmin,150px));width:auto;height:34px;border-radius:17px;padding:0 12px;border-color:#7dffa8">รับงาน</button>
+  <button class="act hidden" id="bTalk" style="right:calc(100px + env(safe-area-inset-right));bottom:calc(178px + env(safe-area-inset-bottom));border-color:var(--sun)">คุย</button>
+  <button class="act hidden" id="bChat" aria-label="ข้อความด่วน" style="right:calc(160px + env(safe-area-inset-right));top:calc(82px + env(safe-area-inset-top));width:42px;height:36px;border-radius:8px">💬</button>
+  <button class="act" id="bSwap" style="left:calc(10px + env(safe-area-inset-left));top:calc(18px + env(safe-area-inset-top) + clamp(90px,26vmin,150px));width:auto;height:34px;border-radius:17px;padding:0 12px">⇄ <span id="who">ภู</span></button>
+</div>
+
+<style>
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:16px;overflow-y:auto;touch-action:pan-y;background:#0b1026e6}
+#menu{background:linear-gradient(#1a1550e0,#7a2a78b0 60%,#ff8a5c90)}
+.screen h1{font-size:clamp(36px,12vmin,72px);font-style:italic;letter-spacing:2px;color:#fff;text-shadow:0 0 8px var(--pink),0 0 24px var(--pink),3px 3px 0 var(--cyan)}
+.screen h2{color:var(--cyan)}
+.big{min-width:220px;padding:11px 22px;border-radius:30px;background:var(--pink);font-size:17px;font-weight:800;flex:none}
+.big.alt{background:#26306a}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.opt{padding:8px 14px;border-radius:8px;background:#26306a;font-size:14px}
+.opt.sel{background:var(--cyan);color:var(--ink);font-weight:800}
+.note{font-size:12px;opacity:.85;text-align:center}
+#rotate{background:var(--sun);color:var(--ink);padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;display:none;flex:none}
+@media (orientation:portrait){#rotate{display:block}#goal{top:calc(162px + env(safe-area-inset-top))!important;max-width:70vw!important}#vinfo{top:calc(214px + env(safe-area-inset-top))!important}#toast{top:38%!important;white-space:normal!important;width:max-content;max-width:90vw;text-align:center}}
+</style>
+<div id="menu" class="screen">
+  <h1>NEON COAST</h1>
+  <div>เมืองชายทะเลที่ไม่เคยหลับ</div>
+  <button class="big" id="bStart" disabled>กำลังโหลด…</button>
+  <button class="big" id="bMulti" style="background:#12a884">👥 เล่นกับเพื่อน</button>
+  <button class="big alt" id="bNew">เริ่มใหม่ทั้งหมด</button>
+  <div class="row"><button class="opt" id="bSettings">ตั้งค่า</button><button class="opt" id="bHelp2">วิธีเล่น</button></div>
+  <div class="note">เนื้อเรื่อง 5 ภารกิจ • ตัวเอก 2 คน • บันทึกอัตโนมัติ</div>
+  <div id="rotate">หมุนมือถือเป็นแนวนอนจะเล่นง่ายกว่า</div>
+</div>
+<style>
+#dlg{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(640px,94vw);max-height:80vh;overflow-y:auto;touch-action:pan-y;background:#0b1026ee;border:2px solid var(--cyan);border-radius:14px;padding:12px 14px}
+#dName{color:var(--sun);font-weight:800;margin-bottom:3px}
+#dText{font-size:15px;line-height:1.5;margin-bottom:9px}
+#dChoices{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:20px;background:linear-gradient(transparent 50%,#0b1026f0)}
+#story{font-size:clamp(16px,4.6vmin,22px);line-height:1.6;text-align:center;max-width:620px;text-shadow:0 2px 6px #000}
+</style>
+<div id="dlg" class="hidden"><div id="dName"></div><div id="dText"></div><div id="dChoices"></div></div>
+<div id="intro" class="hidden"><div id="story"></div><div class="row"><button class="opt" id="bSkip">ข้ามเรื่อง</button><button class="opt sel" id="bNext">ถัดไป ▶</button></div></div>
+<div id="pause" class="screen hidden">
+  <h2>หยุดเกม</h2>
+  <button class="big" id="bResume">เล่นต่อ</button>
+  <div class="row"><button class="opt" id="bMulti2">👥 เล่นกับเพื่อน</button></div>
+  <div class="row"><span>เรียกรถ ฿50</span><button class="opt" data-call="sedan">รถเก๋ง</button><button class="opt" data-call="sport">สปอร์ต</button><button class="opt" data-call="bike">มอเตอร์ไซค์</button></div>
+  <div class="row"><button class="opt" id="bStats">สถิติ/ความสำเร็จ</button><button class="opt" id="bHelp">วิธีเล่น</button><button class="opt" id="bSettings2">ตั้งค่า</button></div>
+  <div class="row"><button class="opt" id="bQuit">ยกเลิกภารกิจ/งาน</button><button class="opt" id="bHome">กลับจุดเริ่มต้น</button><button class="opt" id="bMain">เมนูหลัก</button></div>
+</div>
+<div id="info" class="screen hidden">
+  <h2 id="iTitle"></h2>
+  <div id="iText" style="white-space:pre-line;font-size:13px;line-height:1.7;max-width:620px;text-align:center;flex:none"></div>
+  <button class="big" id="bInfoBack">กลับ</button>
+</div>
+<div id="mapScreen" class="hidden" style="position:fixed;inset:0">
+  <canvas id="bigmap" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>
+  <div style="position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));font-size:13px">แตะแผนที่เพื่อปักหมุด</div>
+  <button class="opt sel" id="bMapClose" style="position:absolute;right:12px;top:calc(8px + env(safe-area-inset-top))">ปิดแผนที่</button>
+</div>
+<div id="settings" class="screen hidden">
+  <h2>ตั้งค่า</h2>
+  <div class="row"><span>กราฟิก</span><button class="opt" data-q="0">ต่ำ</button><button class="opt" data-q="1">กลาง</button><button class="opt" data-q="2">สูง</button></div>
+  <div class="row"><span>เสียง</span><button class="opt" data-v="0">ปิด</button><button class="opt" data-v="0.5">เบา</button><button class="opt" data-v="1">ดัง</button></div>
+  <div class="row"><button class="opt" id="bTime">ข้ามเวลา 6 ชั่วโมง</button><button class="opt" id="bRain">เปิด/ปิดฝน</button><button class="opt" id="bFps">แสดง FPS</button></div>
+  <div class="row"><button class="opt" id="bFull">เต็มจอ</button></div>
+  <button class="big" id="bBack">กลับ</button>
+</div>
+<style>
+#mp input{font:inherit;font-size:16px;padding:9px 12px;border-radius:10px;border:2px solid var(--cyan);background:#fff;color:#0b1026;width:220px;text-align:center;-webkit-user-select:text;user-select:text;touch-action:auto;flex:none}
+#mpCode{font-size:34px;font-weight:900;letter-spacing:8px;color:var(--sun);-webkit-user-select:text;user-select:text}
+#chatBox{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:6px;background:#0b1026ee;border:2px solid var(--cyan);border-radius:14px;padding:10px;z-index:5}
+#feed{position:fixed;left:calc(10px + env(safe-area-inset-left));top:46%;font-size:13px;line-height:1.7;text-shadow:0 1px 3px #000;pointer-events:none;max-width:60vw}
+</style>
+<div id="mp" class="screen hidden">
+  <h2>👥 เล่นกับเพื่อน</h2>
+  <div id="mpJoin" class="row" style="flex-direction:column">
+    <input id="mpName" maxlength="12" placeholder="ชื่อของคุณ" autocomplete="off">
+    <button class="big" id="mpHost">สร้างห้อง</button>
+    <div class="note">หรือใส่รหัสห้องของเพื่อน</div>
+    <input id="mpInput" maxlength="5" placeholder="รหัส 5 ตัว" autocomplete="off" autocapitalize="characters">
+    <button class="big alt" id="mpEnter">เข้าห้อง</button>
+  </div>
+  <div id="mpRoom" class="row hidden" style="flex-direction:column">
+    <div>รหัสห้อง</div><div id="mpCode"></div>
+    <div id="mpList" class="note"></div>
+    <button class="big" id="mpPlay">เข้าเกม</button>
+    <div class="row"><button class="opt" id="mpShare">คัดลอกลิงก์ชวนเพื่อน</button><button class="opt" id="mpGo">วาร์ปไปหาเพื่อน</button><button class="opt" id="mpQuit">ออกจากห้อง</button></div>
+  </div>
+  <div id="mpStatus" class="note" role="status"></div>
+  <button class="opt" id="mpBack">กลับ</button>
+</div>
+<div id="chatBox" class="hidden"></div>
+<div id="feed"></div>
+<div id="fps" class="hidden" style="position:fixed;left:50%;bottom:4px;transform:translateX(-50%);font-size:11px;pointer-events:none"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+(function(){
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('bStart').textContent='โหลด Three.js ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วรีเฟรช';return;}
+
+/* ========== ค่าคงที่ของโลก ========== */
+const CELL=60, XMIN=-480, XMAX=480, ZMIN=-480, ZROAD=240, SHORE=300, CHUNK=120;
+const SPAWN={x:9.2,z:206};
+const QUALITY=[
+  {view:170,pr:1.0,rain:350},
+  {view:240,pr:1.4,rain:700},
+  {view:330,pr:2.0,rain:1100}
+];
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+};
+const settings=Object.assign({q:1,vol:0.5,fps:false},store.get('nc_settings',{}));
+
+function rng(seed){let a=seed>>>0;return function(){a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* ========== Renderer / Scene ========== */
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:$('view'),antialias:false,powerPreference:'high-performance'});}
+catch(e){$('bStart').textContent='เครื่องนี้เปิด WebGL ไม่ได้';return;}
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87d4ff);
+scene.fog=new THREE.Fog(0x87d4ff,60,240);
+const camera=new THREE.PerspectiveCamera(65,1,0.3,900);
+const hemi=new THREE.HemisphereLight(0xcfeaff,0x6b5a48,0.75);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d0,0.8);sun.position.set(80,120,40);scene.add(sun);
+
+let curPR=1;
+function resize(){
+  const w=window.innerWidth||640,h=window.innerHeight||360;
+  renderer.setPixelRatio(curPR);
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;
+  camera.fov=w<h?78:62;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize',resize);
+
+/* ========== พื้นผิวสร้างด้วยโค้ด ========== */
+function canvasTex(w,h,draw,repeat){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;}
+  t.anisotropy=4;
+  return t;
+}
+const winRand=rng(7);
+const lit=[];for(let i=0;i<64;i++)lit.push(winRand()<0.45?(winRand()<0.2?'#7fe9ff':'#ffd27a'):null);
+const wallTex=canvasTex(128,128,(g)=>{
+  g.fillStyle='#ffffff';g.fillRect(0,0,128,128);
+  for(let y=0;y<8;y++){g.fillStyle='#d9d9d9';g.fillRect(0,y*16+14,128,2);
+    for(let x=0;x<8;x++){g.fillStyle=(x+y)%3?'#4a6b93':'#5d83ad';g.fillRect(x*16+3,y*16+3,10,10);}}
+},true);
+const glowTex=canvasTex(128,128,(g)=>{
+  g.fillStyle='#000';g.fillRect(0,0,128,128);
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const c=lit[y*8+x];if(c){g.fillStyle=c;g.fillRect(x*16+3,y*16+3,10,10);}}
+},true);
+
+/* พื้นหนึ่งช่องเมือง 60x60 เมตร: ถนนครึ่งเลนรอบขอบ ทางเท้า ทางม้าลาย */
+const roadTex=canvasTex(512,512,(g,w)=>{
+  const s=w/CELL, R=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x*s,y*s,a*s,b*s);};
+  R(0,0,60,60,'#3b3f4a');
+  R(7,7,46,46,'#b9b2a6');
+  R(10,10,40,40,'#938e86');
+  g.strokeStyle='#a29c92';g.lineWidth=1;
+  for(let i=7;i<=53;i+=2){g.beginPath();g.moveTo(i*s,7*s);g.lineTo(i*s,10*s);g.moveTo(i*s,50*s);g.lineTo(i*s,53*s);
+    g.moveTo(7*s,i*s);g.lineTo(10*s,i*s);g.moveTo(50*s,i*s);g.lineTo(53*s,i*s);g.stroke();}
+  for(let p=14;p<46;p+=6){R(0,p,0.25,3,'#f4c542');R(59.75,p,0.25,3,'#f4c542');R(p,0,3,0.25,'#f4c542');R(p,59.75,3,0.25,'#f4c542');}
+  for(let k=0.6;k<6.5;k+=1.5){
+    R(k,7.3,0.8,3,'#e8e8e8');R(k,49.7,0.8,3,'#e8e8e8');R(59.2-k,7.3,0.8,3,'#e8e8e8');R(59.2-k,49.7,0.8,3,'#e8e8e8');
+    R(7.3,k,3,0.8,'#e8e8e8');R(49.7,k,3,0.8,'#e8e8e8');R(7.3,59.2-k,3,0.8,'#e8e8e8');R(49.7,59.2-k,3,0.8,'#e8e8e8');
+  }
+},true);
+
+/* ========== ผังเมือง (คำนวณครั้งเดียว) ========== */
+function zoneAt(x,z){
+  if(z>ZROAD+7)return x>240?'harbor':'beach';
+  if(x>=240&&z>=0)return'harbor';
+  if(Math.hypot(x,z+120)<200)return'downtown';
+  if(x<-180||z<-300)return'suburb';
+  return'midtown';
+}
+const ZONE_TH={downtown:'ย่านตึกสูง',beach:'ชายหาดแสงจันทร์',harbor:'ท่าเรือตะวันออก',suburb:'ชานเมืองสวนมะพร้าว',midtown:'ย่านตลาดกลาง'};
+
+const chunks=new Map();
+function chunkOf(x,z){
+  const cx=Math.floor(x/CHUNK),cz=Math.floor(z/CHUNK),key=cx+','+cz;
+  let c=chunks.get(key);
+  if(!c){c={cx,cz,key,build:[],roof:[],lots:[],palms:[],lamps:[],lights:[],signs:[],boxes:[],umbr:[],group:null,
+    sphere:new THREE.Sphere(new THREE.Vector3((cx+0.5)*CHUNK,30,(cz+0.5)*CHUNK),115)};chunks.set(key,c);}
+  return c;
+}
+const HASH=10, colliders=new Map();
+function addCollider(x,z,w,d,h){
+  const c={x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,h};
+  for(let i=Math.floor(c.x0/HASH);i<=Math.floor(c.x1/HASH);i++)
+    for(let j=Math.floor(c.z0/HASH);j<=Math.floor(c.z1/HASH);j++){
+      const k=i+','+j;let a=colliders.get(k);if(!a)colliders.set(k,a=[]);a.push(c);
+    }
+  return c;
+}
+function near(x,z){return colliders.get(Math.floor(x/HASH)+','+Math.floor(z/HASH))||[];}
+
+const mapBuildings=[];
+function addBuilding(x,z,w,d,h,color,roofColor){
+  const c=chunkOf(x,z);
+  c.build.push({x,z,w,d,h,color});
+  c.roof.push({x,z,y:h,w:w+0.6,d:d+0.6,h:roofColor?0.5:0.35,color:roofColor||0x8d8a93});
+  addCollider(x,z,w,d,h);mapBuildings.push({x,z,w,d});
+}
+function addBox(x,z,w,d,h,color,solid,y){
+  chunkOf(x,z).boxes.push({x,z,w,d,h,color,y:y||0});
+  if(solid)addCollider(x,z,w,d,h+(y||0));
+}
+function addPalm(x,z,r){
+  chunkOf(x,z).palms.push({x,z,s:0.8+r()*0.5,rot:r()*6.28});
+  addCollider(x,z,0.5,0.5,6);
+}
+
+const SIGNS=[['คลื่นแก้ว HOTEL','#38e8ff'],['คาราโอเกะ ดาวทะเล','#ff4fa3'],['ก๋วยเตี๋ยว ๒๔ ชม.','#ffd166'],
+  ['NEON COAST','#ff4fa3'],['ตลาดปลาโคมส้ม','#ff8a3d'],['LUNA BAY CLUB','#b58cff'],['ร้านซ่อมเฟืองทอง','#7dffa8'],['เสื้อผ้าลายคลื่น','#38e8ff']];
+
+const PASTEL=[0xffb3a7,0xa8e6cf,0xfff1b0,0xb5d8ff,0xe2c6ff,0xffd3a5,0xf5f5f5];
+const GLASS=[0x9fd3e8,0xb9c7f5,0xe6e9f2,0x8fd9cc,0xd7b8e8];
+function generate(){
+  for(let i=XMIN/CELL;i<XMAX/CELL;i++)for(let j=ZMIN/CELL;j<ZROAD/CELL;j++){
+    const r=rng((i+40)*7919+(j+40)*104729);
+    const x0=i*CELL,z0=j*CELL,mx=x0+30,mz=z0+30,zone=zoneAt(mx,mz);
+    const park=r()<0.07&&zone!=='harbor';
+    const lotColor=park||zone==='suburb'?0x6fbf62:zone==='harbor'?0x7d8088:zone==='downtown'?0xa9a4b5:0xc3b59b;
+    chunkOf(mx,mz).lots.push({x:mx,z:mz,color:lotColor});
+    /* ต้นปาล์มและเสาไฟริมทางเท้า */
+    for(const t of [18,42]){
+      addPalm(x0+8.2,z0+t,r);addPalm(x0+51.8,z0+t,r);
+      if(zone!=='harbor'){addPalm(x0+t,z0+8.2,r);}
+    }
+    for(const p of [[x0+7.6,z0+30],[x0+52.4,z0+30],[x0+30,z0+52.4]]){
+      chunkOf(p[0],p[1]).lamps.push({x:p[0],z:p[1]});addCollider(p[0],p[1],0.3,0.3,6);
+    }
+    /* ไฟจราจรที่มุมสี่แยก */
+    chunkOf(x0+7.5,z0+7.5).lights.push({x:x0+7.5,z:z0+7.5});addCollider(x0+7.5,z0+7.5,0.35,0.35,5);
+
+    if(park){
+      for(let k=0;k<9;k++)addPalm(x0+14+r()*32,z0+14+r()*32,r);
+      addBox(mx,mz,6,6,0.6,0xd9d2c5,true);addBox(mx,mz,2,2,2.4,0x38c8e8,true,0.6);
+      continue;
+    }
+    if(zone==='downtown'){
+      const split=r()<0.55;
+      const parts=split?[[20,20],[40,20],[20,40],[40,40]]:[[30,30]];
+      for(const p of parts){
+        const w=split?13+r()*4:24+r()*8,d=split?13+r()*4:24+r()*8;
+        const h=18+r()*r()*70+(split?0:18);
+        addBuilding(x0+p[0],z0+p[1],w,d,h,GLASS[(r()*GLASS.length)|0]);
+        if(r()<(split?0.2:0.9)){
+          const side=r()<0.5?-1:1;
+          chunkOf(x0+p[0],z0+p[1]).signs.push({x:x0+p[0]+side*(w/2+0.12),y:5+r()*8,z:z0+p[1],ry:side*Math.PI/2,t:(r()*SIGNS.length)|0,w:Math.min(11,d)});
+        }
+      }
+    }else if(zone==='midtown'){
+      for(const p of [[19,19],[41,19],[19,41],[41,41]]){
+        if(r()<0.1){addPalm(x0+p[0],z0+p[1],r);continue;}
+        const w=14+r()*4,d=14+r()*4,h=7+r()*12;
+        addBuilding(x0+p[0],z0+p[1],w,d,h,PASTEL[(r()*PASTEL.length)|0]);
+        if(r()<0.3){
+          const side=p[1]<30?-1:1;
+          chunkOf(x0+p[0],z0+p[1]).signs.push({x:x0+p[0],y:4.6,z:z0+p[1]+side*(d/2+0.12),ry:side>0?0:Math.PI,t:(r()*SIGNS.length)|0,w:9});
+        }
+      }
+    }else if(zone==='suburb'){
+      for(const p of [[19,19],[41,19],[19,41],[41,41]]){
+        const w=9+r()*4,d=8+r()*4,h=3.4+r()*2.4;
+        addBuilding(x0+p[0],z0+p[1],w,d,h,PASTEL[(r()*PASTEL.length)|0],r()<0.5?0xc8553d:0x2f7d8c);
+        if(r()<0.6)addPalm(x0+30+(r()-0.5)*4,z0+p[1],r);
+        addBox(x0+p[0],z0+p[1]+(p[1]<30?d/2+4:-d/2-4),7,0.5,1.1,0xffffff,true);
+      }
+    }else{ /* ท่าเรือ: โกดังและตู้สินค้า */
+      if(r()<0.5){addBuilding(mx,mz-6,34,20,8+r()*4,0xc9ced6,0xb4533c);}
+      const cols=[0xd9534f,0x2e86ab,0xf2a541,0x3aaf85,0x8e6bbf];
+      for(let k=0;k<5;k++){
+        const x=x0+16+k*7,z=z0+43,n=1+((r()*3)|0);
+        for(let s=0;s<n;s++)addBox(x,z,2.8,7,2.6,cols[(r()*5)|0],false,s*2.6);
+        addCollider(x,z,2.8,7,n*2.6);
+      }
+      addBox(x0+14,z0+32,1.4,1.4,1.2,0xa9743c,true);addBox(x0+15.8,z0+32,1.4,1.4,1.2,0xa9743c,true);
+    }
+  }
+  /* ชายหาด */
+  const r=rng(555);
+  for(let x=XMIN+6;x<236;x+=11){
+    addPalm(x+r()*3,251+r()*5,r);
+    if(r()<0.55){const ux=x+r()*6,uz=266+r()*22;chunkOf(ux,uz).umbr.push({x:ux,z:uz,color:[0xff4fa3,0x38e8ff,0xffd166,0xff7b54][(r()*4)|0]});
+      addCollider(ux,uz,0.25,0.25,2.4);addBox(ux+1.4,uz+0.4,1,2.2,0.15,0xffffff,false,0.12);}
+  }
+  for(let x=-420;x<200;x+=180){ /* หอไลฟ์การ์ด */
+    for(const dx of[-1.4,1.4])for(const dz of[-1.4,1.4])addBox(x+dx,284+dz,0.25,0.25,2.6,0xffffff,true);
+    addBox(x,284,3.8,3.8,2,0xff5d5d,false,2.6);addBox(x,284,4.6,4.6,0.3,0xffffff,false,4.6);
+  }
+  /* สะพานปลาท่าเรือ */
+  for(const px of PIERS){
+    for(let z=SHORE;z<390;z+=8){addBox(px,z+4,9.9,7.9,0.3,z%16?0x9a6b43:0x8a5f3b,false,-0.28);
+      for(const dx of[-4.7,4.7])addBox(px+dx,z+4,0.5,0.5,1.6,0x5b4028,false,-1);}
+  }
+  /* เครนท่าเรือ */
+  for(const cx of[300,420]){
+    for(const dx of[-6,6])addBox(cx+dx,290,1.2,1.2,22,0xf2a541,true);
+    addBox(cx,290,14,2,1.6,0xf2a541,false,22);addBox(cx,306,1.6,34,1.4,0xf2a541,false,23.6);
+  }
+}
+const PIERS=[270,330,390,450];
+generate();
+
+/* ========== รูปทรงและวัสดุที่ใช้ร่วมกัน ========== */
+const unitBox=new THREE.BoxGeometry(1,1,1);unitBox.translate(0,0.5,0);
+const buildMat=new THREE.MeshLambertMaterial({map:wallTex,emissive:0xffffff,emissiveMap:glowTex,emissiveIntensity:0});
+/* ปรับ UV ตามขนาดตึก หน้าต่างจึงไม่ยืด (หลังคาใช้สีผนังเรียบ) */
+buildMat.onBeforeCompile=sh=>{
+  sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',[
+    '#include <uv_vertex>',
+    '#ifdef USE_INSTANCING',
+    ' vec3 sc=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',
+    ' float wd=abs(normal.x)>0.5?sc.z:sc.x;',
+    ' vUv=uv*vec2(max(1.0,floor(wd/3.0))/8.0,max(1.0,floor(sc.y/3.0))/8.0);',
+    ' if(abs(normal.y)>0.5) vUv=vec2(0.005);',
+    '#endif'
+  ].join('\n'));
+};
+const plainMat=new THREE.MeshLambertMaterial({color:0xffffff});
+const lotGeo=new THREE.PlaneGeometry(40,40);lotGeo.rotateX(-Math.PI/2);
+
+function triGeo(tris){
+  const g=new THREE.BufferGeometry(),p=[],c=[];
+  for(const t of tris){const col=new THREE.Color(t[3]);for(let i=0;i<3;i++){p.push(t[i][0],t[i][1],t[i][2]);c.push(col.r,col.g,col.b);}}
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
+  g.computeVertexNormals();return g;
+}
+function palmGeo(){
+  const T=[],N=6;
+  const bend=t=>t*t*0.9;
+  for(let s=0;s<4;s++){
+    const y0=s*1.4,y1=(s+1)*1.4,r0=0.26-s*0.025,r1=0.22-s*0.025,b0=bend(s/4),b1=bend((s+1)/4);
+    for(let i=0;i<N;i++){
+      const a=i/N*6.283,b=(i+1)/N*6.283,col=s%2?0x8a6238:0x9c7245;
+      const p0=[b0+Math.cos(a)*r0,y0,Math.sin(a)*r0],p1=[b0+Math.cos(b)*r0,y0,Math.sin(b)*r0];
+      const p2=[b1+Math.cos(b)*r1,y1,Math.sin(b)*r1],p3=[b1+Math.cos(a)*r1,y1,Math.sin(a)*r1];
+      T.push([p0,p2,p1,col],[p0,p3,p2,col]);
+    }
+  }
+  const top=[0.9,5.6,0];
+  for(let i=0;i<7;i++){
+    const a=i/7*6.283,dx=Math.cos(a),dz=Math.sin(a),col=i%2?0x2fa84f:0x45c45e;
+    const m=[top[0]+dx*1.4,6.1,dz*1.4],e=[top[0]+dx*3,4.9,dz*3];
+    const l=[m[0]-dz*0.55,5.85,m[2]+dx*0.55],r=[m[0]+dz*0.55,5.85,m[2]-dx*0.55];
+    T.push([top,l,m,col],[top,m,r,col],[m,l,e,col],[m,e,r,col]);
+  }
+  return triGeo(T);
+}
+const palmG=palmGeo();
+const palmMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+const poleGeo=new THREE.CylinderGeometry(0.09,0.12,1,6);poleGeo.translate(0,0.5,0);
+const poleMat=new THREE.MeshLambertMaterial({color:0x444a5c});
+const lampMat=new THREE.MeshBasicMaterial({color:0x998f77});
+const sigNS=new THREE.MeshBasicMaterial({color:0x2bff77});
+const sigEW=new THREE.MeshBasicMaterial({color:0xff3344});
+const poolTex=canvasTex(64,64,g=>{const gr=g.createRadialGradient(32,32,2,32,32,31);gr.addColorStop(0,'rgba(255,214,140,1)');gr.addColorStop(1,'rgba(255,214,140,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);});
+const poolMat=new THREE.MeshBasicMaterial({map:poolTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+const poolGeo=new THREE.PlaneGeometry(11,11);poolGeo.rotateX(-Math.PI/2);
+const umbGeo=new THREE.ConeGeometry(2,0.8,8);umbGeo.translate(0,2.4,0);
+const signGeo=new THREE.PlaneGeometry(1,0.25);
+const signMats=SIGNS.map(s=>new THREE.MeshBasicMaterial({map:canvasTex(512,128,g=>{
+  g.fillStyle='#120a2a';g.fillRect(0,0,512,128);
+  g.strokeStyle=s[1];g.lineWidth=6;g.shadowColor=s[1];g.shadowBlur=18;g.strokeRect(10,10,492,108);
+  g.font='bold 52px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle=s[1];
+  g.fillText(s[0],256,68,460);g.shadowBlur=4;g.fillStyle='#ffffff';g.globalAlpha=0.55;g.fillText(s[0],256,68,460);
+})}));
+
+const dummy=new THREE.Object3D(),tmpColor=new THREE.Color();
+function instanced(group,geo,mat,list,fn){
+  if(!list.length)return;
+  const m=new THREE.InstancedMesh(geo,mat,list.length);
+  list.forEach((it,i)=>{
+    dummy.position.set(0,0,0);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+    const col=fn(it,dummy);
+    dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);
+    if(col!==undefined)m.setColorAt(i,tmpColor.set(col));
+  });
+  m.frustumCulled=false; /* ตัดการวาดเองทีละ chunk */
+  group.add(m);
+}
+function buildChunk(c){
+  const g=new THREE.Group();
+  instanced(g,unitBox,buildMat,c.build,(b,d)=>{d.position.set(b.x,0,b.z);d.scale.set(b.w,b.h,b.d);return b.color;});
+  const boxes=c.boxes.concat(c.roof);
+  instanced(g,unitBox,plainMat,boxes,(b,d)=>{d.position.set(b.x,b.y,b.z);d.scale.set(b.w,b.h,b.d);return b.color;});
+  instanced(g,lotGeo,plainMat,c.lots,(l,d)=>{d.position.set(l.x,0.02,l.z);return l.color;});
+  instanced(g,palmG,palmMat,c.palms,(p,d)=>{d.position.set(p.x,0,p.z);d.rotation.y=p.rot;d.scale.setScalar(p.s);});
+  instanced(g,poleGeo,poleMat,c.lamps,(p,d)=>{d.position.set(p.x,0,p.z);d.scale.set(1,6,1);});
+  instanced(g,unitBox,lampMat,c.lamps,(p,d)=>{d.position.set(p.x,5.9,p.z);d.scale.set(0.6,0.3,0.6);});
+  instanced(g,poolGeo,poolMat,c.lamps,(p,d)=>{d.position.set(p.x,0.09,p.z);});
+  instanced(g,poleGeo,poleMat,c.lights,(p,d)=>{d.position.set(p.x,0,p.z);d.scale.set(1.2,4.6,1.2);});
+  instanced(g,unitBox,sigNS,c.lights,(p,d)=>{d.position.set(p.x,4.6,p.z);d.scale.set(0.35,0.55,0.55);});
+  instanced(g,unitBox,sigEW,c.lights,(p,d)=>{d.position.set(p.x,4.0,p.z);d.scale.set(0.55,0.55,0.35);});
+  instanced(g,umbGeo,plainMat,c.umbr,(u,d)=>{d.position.set(u.x,0,u.z);return u.color;});
+  instanced(g,poleGeo,poleMat,c.umbr,(u,d)=>{d.position.set(u.x,0,u.z);d.scale.set(0.7,2.4,0.7);});
+  for(let t=0;t<SIGNS.length;t++){
+    instanced(g,signGeo,signMats[t],c.signs.filter(s=>s.t===t),(s,d)=>{d.position.set(s.x,s.y,s.z);d.rotation.y=s.ry;d.scale.set(s.w,s.w,1);});
+  }
+  return g;
+}
+function unloadChunk(c){
+  scene.remove(c.group);
+  c.group.children.forEach(m=>{if(m.dispose)m.dispose();});
+  c.group=null;
+}
+const frustum=new THREE.Frustum(),pm=new THREE.Matrix4();
+let streamTimer=0;
+function streamChunks(px,pz,force){
+  const view=QUALITY[settings.q].view;
+  let budget=force?999:2;
+  const list=[];
+  chunks.forEach(c=>{
+    const dist=Math.hypot(c.sphere.center.x-px,c.sphere.center.z-pz)-85;
+    if(dist<view){if(!c.group)list.push([dist,c]);}
+    else if(c.group&&dist>view+50)unloadChunk(c);
+  });
+  list.sort((a,b)=>a[0]-b[0]);
+  for(const it of list){if(budget--<=0)break;it[1].group=buildChunk(it[1]);scene.add(it[1].group);}
+}
+function cullChunks(){
+  camera.updateMatrixWorld();
+  pm.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(pm);
+  chunks.forEach(c=>{if(c.group)c.group.visible=frustum.intersectsSphere(c.sphere);});
+}
+
+/* ========== พื้น ทะเล ========== */
+function flat(x0,x1,z0,z1,y,mat){
+  const g=new THREE.PlaneGeometry(x1-x0,z1-z0);g.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(g,mat);m.position.set((x0+x1)/2,y,(z0+z1)/2);scene.add(m);return m;
+}
+roadTex.repeat.set((XMAX-XMIN+14)/CELL,(ZROAD+7-ZMIN+7)/CELL);
+roadTex.offset.set((XMIN-7)/CELL,-(ZROAD+7)/CELL);
+const roadMat=new THREE.MeshLambertMaterial({map:roadTex});
+flat(XMIN-7,XMAX+7,ZMIN-7,ZROAD+7,0,roadMat);
+const sandTex=canvasTex(128,128,g=>{g.fillStyle='#f2d79b';g.fillRect(0,0,128,128);const r=rng(3);for(let i=0;i<700;i++){g.fillStyle=r()<0.5?'#e5c585':'#fae5b4';g.fillRect(r()*128,r()*128,2,2);}},true);
+sandTex.repeat.set(120,8);
+flat(XMIN-60,240,ZROAD+7,SHORE+2,-0.02,new THREE.MeshLambertMaterial({map:sandTex}));
+flat(240,XMAX+60,ZROAD+7,SHORE,-0.02,new THREE.MeshLambertMaterial({color:0x8c9099}));
+const grass=new THREE.MeshLambertMaterial({color:0x4f9a55});
+flat(XMIN-60,XMIN-7,ZMIN-60,ZROAD+7,-0.03,grass);
+flat(XMAX+7,XMAX+60,ZMIN-60,ZROAD+7,-0.03,grass);
+flat(XMIN-7,XMAX+7,ZMIN-60,ZMIN-7,-0.03,grass);
+const seaTex=canvasTex(128,128,g=>{g.fillStyle='#1aa7c4';g.fillRect(0,0,128,128);g.strokeStyle='#7fe6ef';g.lineWidth=2;const r=rng(9);
+  for(let i=0;i<24;i++){const x=r()*110,y=r()*120;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+8,y-5,x+16,y);g.stroke();}},true);
+seaTex.repeat.set(100,50);
+const seaMat=new THREE.MeshLambertMaterial({map:seaTex});
+flat(-1000,1000,SHORE-1,1100,-0.45,seaMat);
+
+/* ========== ท้องฟ้า ดาว ฝน ========== */
+const starGeo=new THREE.BufferGeometry();
+{const p=[],r=rng(11);for(let i=0;i<350;i++){const a=r()*6.283,e=0.12+r()*1.35;p.push(Math.cos(a)*Math.cos(e)*600,Math.sin(e)*600,Math.sin(a)*Math.cos(e)*600);}
+ starGeo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));}
+const starMat=new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,fog:false,transparent:true,opacity:0});
+const stars=new THREE.Points(starGeo,starMat);stars.frustumCulled=false;scene.add(stars);
+const orbMat=new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false});
+const orb=new THREE.Mesh(new THREE.SphereGeometry(18,12,8),orbMat);scene.add(orb);
+
+const RAINMAX=1100,rainPos=new Float32Array(RAINMAX*6);
+for(let i=0;i<RAINMAX;i++){const x=(Math.random()-0.5)*50,y=Math.random()*26,z=(Math.random()-0.5)*50;
+  rainPos.set([x,y,z,x+0.08,y+0.9,z],i*6);}
+const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xaecbff,transparent:true,opacity:0.5}));
+rain.frustumCulled=false;rain.visible=false;scene.add(rain);
+
+/* เวลา: 1 วันในเกม = 8 นาทีจริง */
+let hour=16.2,raining=false,rainAmt=0,weatherTimer=70;
+const KEYS=[ /* ชั่วโมง, สีฟ้า, แสงรวม, แสงอาทิตย์, ความเป็นกลางคืน */
+  [0,0x0d1338,0.38,0.12,1],[5,0x1b2154,0.40,0.15,1],[6.5,0xffa98a,0.6,0.5,0.35],[9,0x87d4ff,0.78,0.8,0],
+  [16,0x7fcbff,0.78,0.8,0],[18,0xff8a66,0.62,0.55,0.35],[19.5,0x3a2670,0.48,0.22,0.85],[21,0x0d1338,0.38,0.12,1],[24,0x0d1338,0.38,0.12,1]];
+const skyA=new THREE.Color(),skyB=new THREE.Color(),grey=new THREE.Color();
+let nightAmt=0;
+function updateSky(dt){
+  hour=(hour+dt*24/480)%24;
+  weatherTimer-=dt;
+  if(weatherTimer<=0){raining=!raining;weatherTimer=raining?35+Math.random()*30:90+Math.random()*100;toast(raining?'ฝนเริ่มตก 🌧':'ฝนหยุดแล้ว');}
+  rainAmt=clamp(rainAmt+(raining?dt:-dt)*0.35,0,1);
+  let i=0;while(i<KEYS.length-2&&hour>=KEYS[i+1][0])i++;
+  const a=KEYS[i],b=KEYS[i+1],t=(hour-a[0])/(b[0]-a[0]);
+  skyA.set(a[1]);skyB.set(b[1]);skyA.lerp(skyB,t);
+  nightAmt=lerp(a[4],b[4],t);
+  const g=lerp(0.45,0.12,nightAmt);grey.setRGB(g,g*1.05,g*1.15);
+  skyA.lerp(grey,rainAmt*0.75);
+  scene.background.copy(skyA);scene.fog.color.copy(skyA);
+  const view=QUALITY[settings.q].view;
+  scene.fog.near=view*lerp(0.45,0.2,rainAmt);scene.fog.far=view*lerp(1,0.8,rainAmt);
+  hemi.intensity=lerp(a[2],b[2],t)*(1-rainAmt*0.15);
+  sun.intensity=lerp(a[3],b[3],t)*(1-rainAmt*0.6);
+  buildMat.emissiveIntensity=nightAmt;
+  lampMat.color.setRGB(lerp(0.45,1,nightAmt),lerp(0.43,0.88,nightAmt),lerp(0.38,0.6,nightAmt));
+  poolMat.opacity=nightAmt*0.55;
+  for(const m of signMats)m.color.setScalar(lerp(0.8,1,nightAmt));
+  roadMat.color.setScalar(1-rainAmt*0.3);
+  starMat.opacity=nightAmt*(1-rainAmt);
+  const night=hour<6||hour>=18.5;
+  const ang=((hour-(night?18.5:6))+24)%24/(night?11.5:12.5)*Math.PI;
+  orb.position.set(camera.position.x+Math.cos(ang)*520,Math.sin(ang)*300,camera.position.z-420);
+  orbMat.color.set(night?0xdfe8ff:0xfff0a0);orb.visible=rainAmt<0.5;
+  stars.position.set(camera.position.x,0,camera.position.z);
+  /* ไฟจราจร รอบละ 20 วินาที */
+  const p=(clockT%20);
+  sigNS.color.setHex(p<8?0x2bff77:p<10?0xffc933:0xff3344);
+  sigEW.color.setHex(p<10?0xff3344:p<18?0x2bff77:0xffc933);
+  seaTex.offset.x=(clockT*0.008)%1;seaTex.offset.y=Math.sin(clockT*0.5)*0.04;
+  rain.visible=rainAmt>0.02;
+  if(rain.visible){
+    const n=Math.floor(QUALITY[settings.q].rain*rainAmt);
+    rainGeo.setDrawRange(0,n*2);
+    for(let k=0;k<n;k++){
+      const o=k*6;let y=rainPos[o+1]-dt*28;if(y<0)y+=26;
+      rainPos[o+1]=y;rainPos[o+4]=y+0.9;
+    }
+    rainGeo.attributes.position.needsUpdate=true;
+    rain.position.set(camera.position.x,0,camera.position.z);
+  }
+}
+
+/* ========== ตัวเอก: ภู และ มะลิ ========== */
+function mesh(geo,color,parent,x,y,z){
+  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color}));
+  m.position.set(x,y,z);parent.add(m);return m;
+}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+function limb(parent,x,y,upperColor,lowerColor,len,w,endColor,endGeo,endZ){
+  const root=new THREE.Group();root.position.set(x,y,0);parent.add(root);
+  const upper=mesh(box(w,len,w),upperColor,root,0,-len/2,0);
+  const joint=new THREE.Group();joint.position.y=-len;root.add(joint);
+  mesh(box(w*0.88,len,w*0.88),lowerColor,joint,0,-len/2,0);
+  mesh(endGeo,endColor,joint,0,-len-0.03,endZ);
+  return{root,joint,upper};
+}
+function makeHero(o){
+  const root=new THREE.Group(),body=new THREE.Group();root.add(body);scene.add(root);
+  mesh(box(0.5,0.2,0.3),o.pants,body,0,0.92,0);
+  const torso=new THREE.Group();torso.position.y=1.0;body.add(torso);
+  const chest=mesh(box(o.w,0.62,0.34),o.shirt,torso,0,0.32,0);
+  mesh(box(o.w+0.02,0.09,0.36),o.stripe,torso,0,0.36,0);
+  mesh(box(0.14,0.5,0.02),0xffffff,torso,0,0.38,0.18);
+  const head=new THREE.Group();head.position.y=0.66;torso.add(head);
+  mesh(box(0.4,0.4,0.38),o.skin,head,0,0.22,0);
+  mesh(box(0.44,0.14,0.42),o.hair,head,0,0.45,-0.01);
+  mesh(box(0.44,o.long?0.55:0.26,0.1),o.hair,head,0,o.long?0.16:0.29,-0.19);
+  if(o.long){mesh(box(0.16,0.45,0.16),o.hair,head,0,0.12,-0.3);mesh(box(0.46,0.07,0.43),0xe8334f,head,0,0.4,0);}
+  else mesh(box(0.18,0.12,0.14),o.hair,head,0.08,0.52,0.14);
+  mesh(box(0.07,0.07,0.02),0x111111,head,-0.09,0.25,0.195);
+  mesh(box(0.07,0.07,0.02),0x111111,head,0.09,0.25,0.195);
+  mesh(box(0.16,0.035,0.02),0x8a3b2e,head,0,0.12,0.195);
+  const ax=o.w/2+0.09;
+  const armL=limb(torso,-ax,0.58,o.shirt,o.skin,0.32,0.16,o.skin,box(0.16,0.15,0.16),0);
+  const armR=limb(torso,ax,0.58,o.shirt,o.skin,0.32,0.16,o.skin,box(0.16,0.15,0.16),0);
+  const legL=limb(body,-0.15,0.9,o.pants,o.pants,0.4,0.22,o.shoe,box(0.24,0.14,0.36),0.07);
+  const legR=limb(body,0.15,0.9,o.pants,o.pants,0.4,0.22,o.shoe,box(0.24,0.14,0.36),0.07);
+  return{root,torso,armL,armR,legL,legR,shirt:[chest,armL.upper,armR.upper]};
+}
+const rigs=[
+  makeHero({w:0.6,shirt:0x14b8a6,stripe:0xff6b6b,pants:0x2b3157,skin:0xd99a6c,hair:0x2a1a14,shoe:0xfff4e0,long:false}),
+  makeHero({w:0.52,shirt:0xff6b35,stripe:0x2b3157,pants:0x3d5a80,skin:0xe5ab7d,hair:0x161012,shoe:0xe8334f,long:true})
+];
+let hero,torso,armL,armR,legL,legR;
+{const r0=rigs[0];hero=r0.root;torso=r0.torso;armL=r0.armL;armR=r0.armR;legL=r0.legL;legR=r0.legR;}
+const blob=new THREE.Mesh(new THREE.CircleGeometry(0.55,14),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.3,depthWrite:false}));
+blob.rotation.x=-Math.PI/2;scene.add(blob);
+
+const P={x:SPAWN.x,y:0,z:SPAWN.z,vx:0,vz:0,vy:0,face:Math.PI,ground:true,phase:0,punch:0,punchSide:0,combo:0,hp:100};
+let camYaw=0,camPitch=0.28,camDist=6.5,lastLook=0;
+
+/* ========== เป้าซ้อมต่อย (การ์ตูน) ========== */
+const targets=[];
+function addTarget(x,z,color){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  const pivot=new THREE.Group();g.add(pivot);
+  mesh(new THREE.SphereGeometry(0.55,12,10),color,pivot,0,0.55,0);
+  mesh(new THREE.CylinderGeometry(0.32,0.42,0.9,10),color,pivot,0,1.3,0);
+  mesh(new THREE.SphereGeometry(0.32,12,8),0xffffff,pivot,0,1.95,0);
+  mesh(box(0.08,0.1,0.04),0x111111,pivot,-0.11,2.0,0.3);mesh(box(0.08,0.1,0.04),0x111111,pivot,0.11,2.0,0.3);
+  targets.push({x,z,pivot,ax:0,az:0,wx:0,wz:0});
+}
+addTarget(9.2,201.5,0xff4fa3);addTarget(11,262,0xffd166);addTarget(14,264,0x38e8ff);addTarget(310,270,0xff7b54);
+
+const pows=[];
+const powTexts=['ปึ้ก!','ตุ้บ!','โป๊ะ!'].map(t=>new THREE.SpriteMaterial({map:canvasTex(128,128,g=>{
+  g.translate(64,64);g.fillStyle='#ffd166';g.beginPath();
+  for(let i=0;i<20;i++){const r=i%2?38:62,a=i/20*6.283;g.lineTo(Math.cos(a)*r,Math.sin(a)*r);}
+  g.closePath();g.fill();g.font='bold 34px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#b3135f';g.fillText(t,0,3);
+}),depthTest:false}));
+function pow(x,y,z){
+  const s=new THREE.Sprite(powTexts[(Math.random()*3)|0]);s.position.set(x,y,z);scene.add(s);pows.push({s,t:0});
+}
+
+/* ========== เสียง (สังเคราะห์ด้วยโค้ด) ========== */
+let AC=null,master,rainGain,waveGain,noiseBuf;
+function initAudio(){
+  if(AC){if(AC.state==='suspended')AC.resume();return;}
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  try{
+    AC=new C();master=AC.createGain();master.gain.value=settings.vol;master.connect(AC.destination);
+    noiseBuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+    const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const loop=(type,freq)=>{const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+      const f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;const g=AC.createGain();g.gain.value=0;
+      s.connect(f);f.connect(g);g.connect(master);s.start();return g;};
+    rainGain=loop('highpass',1800);waveGain=loop('lowpass',420);
+  }catch(e){AC=null;}
+}
+function noiseHit(freq,dur,vol){
+  if(!AC||!settings.vol)return;
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;
+  s.buffer=noiseBuf;f.type='lowpass';f.frequency.value=freq;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random());s.stop(t+dur);
+}
+function tone(f0,f1,dur,vol,type){
+  if(!AC||!settings.vol)return;
+  const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+  o.type=type||'sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur);
+}
+
+/* ========== ปุ่มควบคุม (หลายนิ้ว) ========== */
+const input={mx:0,my:0,jump:false,attack:false,brake:false};
+const keys={};
+let joyId=null,lookId=null,lookX=0,lookY=0,joyCX=0,joyCY=0;
+const touchEl=$('touch'),knob=$('knob'),joy=$('joy');
+function setJoy(x,y){
+  let dx=x-joyCX,dy=y-joyCY;const l=Math.hypot(dx,dy),max=52;
+  if(l>max){dx*=max/l;dy*=max/l;}
+  knob.style.transform='translate('+dx+'px,'+dy+'px)';
+  input.mx=dx/max;input.my=-dy/max;
+}
+touchEl.addEventListener('pointerdown',e=>{
+  e.preventDefault();initAudio();
+  try{touchEl.setPointerCapture(e.pointerId);}catch(_){}
+  if(e.clientX<window.innerWidth*0.45&&joyId===null&&e.pointerType!=='mouse'){
+    joyId=e.pointerId;
+    const half=60;
+    joyCX=clamp(e.clientX,half,window.innerWidth*0.45);joyCY=clamp(e.clientY,half,window.innerHeight-half);
+    joy.style.left=(joyCX-half)+'px';joy.style.bottom=(window.innerHeight-joyCY-half)+'px';
+    setJoy(e.clientX,e.clientY);
+  }else if(lookId===null){lookId=e.pointerId;lookX=e.clientX;lookY=e.clientY;}
+});
+touchEl.addEventListener('pointermove',e=>{
+  if(e.pointerId===joyId)setJoy(e.clientX,e.clientY);
+  else if(e.pointerId===lookId){
+    camYaw-=(e.clientX-lookX)*0.0065;
+    camPitch=clamp(camPitch+(e.clientY-lookY)*0.004,-0.12,1.15);
+    lookX=e.clientX;lookY=e.clientY;lastLook=clockT;
+  }
+});
+function release(e){
+  if(e.pointerId===joyId){joyId=null;input.mx=input.my=0;knob.style.transform='';joy.style.left='';joy.style.bottom='';}
+  if(e.pointerId===lookId)lookId=null;
+}
+touchEl.addEventListener('pointerup',release);
+touchEl.addEventListener('pointercancel',release);
+function bindBtn(id,down){
+  const b=$(id);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();initAudio();b.classList.add('on');down();});
+  const up=()=>b.classList.remove('on');
+  b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+}
+bindBtn('bJump',()=>{if(driving)input.nitro=true;else input.jump=true;});
+for(const ev of['pointerup','pointercancel','pointerleave'])$('bJump').addEventListener(ev,()=>input.nitro=false);
+bindBtn('bJob',()=>toggleJob());
+bindBtn('bRadio',()=>nextStation());
+bindBtn('bCam',()=>nextCam());
+bindBtn('bAttack',()=>input.attack=true);
+bindBtn('bCar',toggleCar);
+bindBtn('bBrake',()=>{if(driving)input.brake=true;});
+for(const ev of['pointerup','pointercancel','pointerleave'])$('bBrake').addEventListener(ev,()=>input.brake=false);
+bindBtn('bTalk',doTalk);
+bindBtn('bSwap',()=>{if(state==='play')trySwitch();});
+function toggleCar(){
+  if(state!=='play')return;
+  if(riding)mpGetOff();
+  else if(driving)leaveVehicle(false);
+  else if(mpBoard())return;
+  else{const v=nearestVehicle();if(v)enterVehicle(v);else toast('ไม่มียานพาหนะใกล้ๆ');}
+}
+function doTalk(){
+  if(state!=='play')return;
+  updateButtons();
+  if(talkTarget==='partner')talkPartner();else if(talkTarget)talkPed(talkTarget);
+}
+window.addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT')return;
+  keys[e.code]=true;
+  if(e.code==='Space'){input.jump=true;e.preventDefault();}
+  if(e.code==='KeyJ'||e.code==='KeyF')input.attack=true;
+  if(!e.repeat){if(e.code==='KeyE')toggleCar();if(e.code==='KeyT')doTalk();if(e.code==='KeyQ'&&state==='play')trySwitch();}
+  if(e.code==='Escape'){if(state==='play')setState('pause');else if(state==='pause'||state==='map')setState('play');}
+  if(e.code==='KeyM'&&!e.repeat){if(state==='map')setState('play');else openMap();}
+  if(e.code==='KeyC'&&!e.repeat)nextCam();
+});
+window.addEventListener('keyup',e=>keys[e.code]=false);
+window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(joyId!==null)release({pointerId:joyId});lookId=null;});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ========== ฟิสิกส์ตัวละคร ========== */
+const RAD=0.38;
+function onPier(x,z){return z<390-RAD&&PIERS.some(p=>Math.abs(x-p)<5);}
+function walkable(x,z){
+  if(x<XMIN-40||x>XMAX+40||z<ZMIN-40)return false;
+  if(x<240){return z<SHORE+7;}
+  return z<SHORE-0.2||onPier(x,z);
+}
+function blocked(x,z,y){
+  for(const c of near(x,z).concat(near(x+RAD,z+RAD),near(x-RAD,z-RAD),near(x+RAD,z-RAD),near(x-RAD,z+RAD))){
+    if(y>=c.h-0.35||c.x1-c.x0<0.8)continue; /* เสา/ลำต้นใช้การไถลอ้อมแทน */
+    const nx=clamp(x,c.x0,c.x1),nz=clamp(z,c.z0,c.z1);
+    if((x-nx)*(x-nx)+(z-nz)*(z-nz)<RAD*RAD)return true;
+  }
+  return false;
+}
+/* ดันออกจากเสาและต้นไม้เป็นวงกลม ตัวละครจะไถลอ้อมได้ ไม่ติดค้าง */
+function slidePoles(){
+  for(const c of near(P.x,P.z).concat(near(P.x+0.7,P.z+0.7),near(P.x-0.7,P.z-0.7),near(P.x+0.7,P.z-0.7),near(P.x-0.7,P.z+0.7))){
+    if(c.x1-c.x0>=0.8||P.y>=c.h)continue;
+    const ox=P.x-(c.x0+c.x1)/2,oz=P.z-(c.z0+c.z1)/2,d=Math.hypot(ox,oz),min=RAD+(c.x1-c.x0)/2;
+    if(d<min&&d>0.001){P.x+=ox/d*(min-d);P.z+=oz/d*(min-d);}
+  }
+}
+function floorAt(x,z,y){
+  let f=(x<240&&z>SHORE+2)?-0.5:0;
+  for(const c of near(x,z)){
+    if(c.h<=y+0.36&&x>c.x0-0.2&&x<c.x1+0.2&&z>c.z0-0.2&&z<c.z1+0.2&&c.h>f)f=c.h;
+  }
+  return f;
+}
+function updatePlayer(dt){
+  let mx=input.mx,my=input.my;
+  if(keys.KeyW||keys.ArrowUp)my+=1;if(keys.KeyS||keys.ArrowDown)my-=1;
+  if(keys.KeyD||keys.ArrowRight)mx+=1;if(keys.KeyA||keys.ArrowLeft)mx-=1;
+  let mag=Math.hypot(mx,my);if(mag>1){mx/=mag;my/=mag;mag=1;}
+  const sinY=Math.sin(camYaw),cosY=Math.cos(camYaw);
+  let dx=-sinY*my+cosY*mx,dz=-cosY*my-sinY*mx;
+  const running=mag>0.88&&!keys.ShiftLeft;
+  let speed=mag<0.12?0:running?8.2:1.6+mag*2.6;
+  if(P.z>SHORE+2&&P.x<240)speed*=0.55;
+  if(P.punch>0)speed*=0.3;
+  const len=Math.hypot(dx,dz)||1;
+  const k=Math.min(1,dt*(P.ground?12:3));
+  P.vx+=(dx/len*speed-P.vx)*k;P.vz+=(dz/len*speed-P.vz)*k;
+  if(speed>0){
+    const want=Math.atan2(dx,dz);
+    let d=want-P.face;d=Math.atan2(Math.sin(d),Math.cos(d));
+    P.face+=d*Math.min(1,dt*14);
+  }
+  /* แบ่งก้าวย่อยกันทะลุกำแพง */
+  const steps=Math.ceil(Math.hypot(P.vx,P.vz)*dt/0.2)||1;
+  for(let s=0;s<steps;s++){
+    const nx=P.x+P.vx*dt/steps;if(walkable(nx,P.z)&&!blocked(nx,P.z,P.y))P.x=nx;
+    const nz=P.z+P.vz*dt/steps;if(walkable(P.x,nz)&&!blocked(P.x,nz,P.y))P.z=nz;
+    slidePoles();
+  }
+  if(input.jump&&P.ground){P.vy=7.4;P.ground=false;tone(260,520,0.16,0.12,'triangle');}
+  input.jump=false;
+  P.vy-=21*dt;P.y+=P.vy*dt;
+  const floor=floorAt(P.x,P.z,Math.max(P.y,P.y-P.vy*dt));
+  if(P.y<=floor){
+    if(!P.ground&&P.vy<-5)noiseHit(500,0.12,0.25);
+    P.y=floor;P.vy=0;P.ground=true;
+  }else if(P.y>floor+0.05)P.ground=false;
+
+  if(input.attack&&P.punch<=0){
+    P.punch=0.34;P.punchSide^=1;P.hitDone=false;noiseHit(2200,0.09,0.12);
+    /* หันหาเป้าที่อยู่ใกล้ */
+    let best=null,bd=2.6;
+    for(const t of targets){const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<bd){bd=d;best=t;}}
+    if(best)P.face=Math.atan2(best.x-P.x,best.z-P.z);
+  }
+  input.attack=false;
+  if(P.punch>0){
+    P.punch-=dt;
+    if(!P.hitDone&&P.punch<0.22){
+      P.hitDone=true;
+      const fx=Math.sin(P.face),fz=Math.cos(P.face);
+      punchPeople(fx,fz);
+      for(const t of targets){
+        const ox=t.x-P.x,oz=t.z-P.z,d=Math.hypot(ox,oz);
+        if(d<2.1&&P.y<2&&(ox*fx+oz*fz)/(d||1)>0.4){
+          t.wx+=fz*5;t.wz+=-fx*5;pow(t.x-fx*0.4,1.9,t.z-fz*0.4);
+          tone(180,60,0.18,0.5,'square');noiseHit(900,0.15,0.35);
+          if(navigator.vibrate)try{navigator.vibrate(25);}catch(e){}
+        }
+      }
+    }
+  }
+  animateHero(dt);
+}
+function animateHero(dt){
+  const sp=Math.hypot(P.vx,P.vz),run=clamp((sp-4)/4,0,1),amp=clamp(sp/4,0,1);
+  const prev=Math.sin(P.phase);
+  P.phase+=dt*(3+sp*1.25);
+  const s=Math.sin(P.phase),swing=(0.55+run*0.45)*amp;
+  if(P.ground&&sp>1.2&&prev*s<0)noiseHit(P.z>ZROAD+7?500:1100,0.05,0.07+run*0.08);
+  legL.root.rotation.x=s*swing;legR.root.rotation.x=-s*swing;
+  legL.joint.rotation.x=Math.max(0,-Math.cos(P.phase))*swing*1.4;
+  legR.joint.rotation.x=Math.max(0,Math.cos(P.phase))*swing*1.4;
+  armL.root.rotation.set(-s*swing*0.9,0,-0.06);armR.root.rotation.set(s*swing*0.9,0,0.06);
+  armL.joint.rotation.x=armR.joint.rotation.x=-0.15-run*1.1;
+  torso.rotation.set(run*0.22,0,0);
+  torso.position.y=1.0+(sp<0.3?Math.sin(clockT*2)*0.008:Math.abs(Math.cos(P.phase))*0.04*amp);
+  if(!P.ground){
+    legL.root.rotation.x=-0.8;legL.joint.rotation.x=1.2;legR.root.rotation.x=0.2;legR.joint.rotation.x=0.5;
+    armL.root.rotation.set(-0.5,0,-0.9);armR.root.rotation.set(-0.5,0,0.9);
+  }
+  if(P.punch>0){
+    const e=Math.sin(clamp((0.34-P.punch)/0.34,0,1)*Math.PI);
+    const a=P.punchSide?armR:armL,o=P.punchSide?armL:armR;
+    a.root.rotation.set(-1.6*e,0,0);a.joint.rotation.x=-1.8*(1-e);
+    o.root.rotation.x=-0.7;o.joint.rotation.x=-1.8;
+    torso.rotation.y=(P.punchSide?-1:1)*0.45*e;
+  }
+  hero.position.set(P.x,P.y,P.z);hero.rotation.y=P.face;
+  const f=floorAt(P.x,P.z,P.y);
+  blob.position.set(P.x,f+0.1,P.z);
+}
+function updateTargets(dt){
+  for(const t of targets){
+    t.wx+=(-t.ax*45-t.wx*3)*dt;t.wz+=(-t.az*45-t.wz*3)*dt;
+    t.ax+=t.wx*dt;t.az+=t.wz*dt;
+    t.pivot.rotation.x=clamp(t.ax,-1.2,1.2);t.pivot.rotation.z=clamp(t.az,-1.2,1.2);
+  }
+  for(let i=pows.length-1;i>=0;i--){
+    const p=pows[i];p.t+=dt;p.s.position.y+=dt*0.8;
+    const s=0.6+Math.min(p.t*8,1)*0.8;p.s.scale.set(s,s,1);
+    if(p.t>0.5){scene.remove(p.s);pows.splice(i,1);}
+  }
+}
+
+/* ========== กล้อง ========== */
+function insideSolid(x,y,z){
+  for(const c of near(x,z))if(y<c.h&&c.x1-c.x0>1.5&&x>c.x0-0.3&&x<c.x1+0.3&&z>c.z0-0.3&&z<c.z1+0.3)return true;
+  return false;
+}
+function updateCamera(dt){
+  /* ตามหลังเองเมื่อวิ่งและไม่ได้ลากกล้อง */
+  if(!driving&&lookId===null&&clockT-lastLook>2.5&&Math.hypot(P.vx,P.vz)>2&&input.my>0.3){
+    let d=P.face+Math.PI-camYaw;d=Math.atan2(Math.sin(d),Math.cos(d));camYaw+=d*Math.min(1,dt*0.9);
+  }
+  if(driving&&lookId===null&&clockT-lastLook>1.2){
+    const rev=driving.vx*Math.sin(driving.h)+driving.vz*Math.cos(driving.h)<-3;
+    let d=driving.h+(rev?0:Math.PI)-camYaw;d=Math.atan2(Math.sin(d),Math.cos(d));camYaw+=d*Math.min(1,dt*3.5);
+  }
+  if(camMode===2){
+    const f=driving?0.5:0.25,y=P.y+(driving?(driving.type==='bike'?1.85:2.05):1.75);
+    const px=P.x+Math.sin(P.face)*f,pz=P.z+Math.cos(P.face)*f,c=Math.cos(camPitch);
+    camera.position.set(px,y,pz);
+    camera.lookAt(px-Math.sin(camYaw)*c*10,y-Math.sin(camPitch)*10,pz-Math.cos(camYaw)*c*10);
+    return;
+  }
+  const far=(driving?9.5+vSpeed(driving)*0.08:6.5)*(camMode===1?1.7:1);
+  const tx=P.x,ty=P.y+(driving?2.1:1.7),tz=P.z,cp=Math.cos(camPitch);
+  const ox=Math.sin(camYaw)*cp,oy=Math.sin(camPitch),oz=Math.cos(camYaw)*cp;
+  let want=far;
+  for(let d=0.6;d<=far;d+=0.3){if(insideSolid(tx+ox*d,ty+oy*d,tz+oz*d)){want=Math.max(1,d-0.4);break;}}
+  camDist=want<camDist?want:lerp(camDist,want,Math.min(1,dt*4));
+  camera.position.set(tx+ox*camDist,Math.max(0.35,ty+oy*camDist),tz+oz*camDist);
+  camera.lookAt(tx,ty,tz);
+}
+
+/* ========== มินิแมปและ HUD ========== */
+const MS=1, MX0=XMIN-60, MZ0=ZMIN-60;
+const mapImg=document.createElement('canvas');mapImg.width=(XMAX-XMIN+120)*MS;mapImg.height=(400-MZ0)*MS;
+{
+  const g=mapImg.getContext('2d'),R=(x,z,w,d,c)=>{g.fillStyle=c;g.fillRect((x-MX0)*MS,(z-MZ0)*MS,w*MS,d*MS);};
+  R(MX0,MZ0,mapImg.width,mapImg.height,'#2f6b45');
+  R(MX0,SHORE,mapImg.width,200,'#1791b3');
+  R(XMIN-60,ZROAD+7,240-XMIN+60,SHORE-ZROAD-1,'#e8cc8c');
+  R(240,ZROAD+7,XMAX-180,SHORE-ZROAD-7,'#777c88');
+  R(XMIN-7,ZMIN-7,XMAX-XMIN+14,ZROAD-ZMIN+14,'#3b4256');
+  for(let x=XMIN;x<XMAX;x+=CELL)for(let z=ZMIN;z<ZROAD;z+=CELL)R(x+7,z+7,46,46,'#7b7f93');
+  for(const b of mapBuildings)R(b.x-b.w/2,b.z-b.d/2,b.w,b.d,'#aeb4ca');
+  for(const p of PIERS)R(p-5,SHORE,10,90,'#a5764c');
+}
+const mapCtx=$('map').getContext('2d');
+function drawMap(){
+  const g=mapCtx,S=150,scale=0.75;
+  g.setTransform(1,0,0,1,0,0);g.fillStyle='#1791b3';g.fillRect(0,0,S,S);
+  g.translate(S/2,S/2);g.rotate(camYaw);g.scale(scale,scale);
+  g.drawImage(mapImg,(MX0-P.x),(MZ0-P.z),mapImg.width/MS,mapImg.height/MS);
+  const dot=(x,z,c,r)=>{g.fillStyle=c;g.beginPath();g.arc(x-P.x,z-P.z,r,0,6.283);g.fill();};
+  for(const v of vehicles){
+    if(v.role==='police')dot(v.x,v.z,clockT%0.6<0.3?'#ff2233':'#2a7bff',6);
+    else if(v.role!=='traffic'&&v!==driving)dot(v.x,v.z,'#ffffff',3.5);
+  }
+  dot(SHOP_FIX.x,SHOP_FIX.z,'#35ff8a',6);dot(SHOP_WEAR.x,SHOP_WEAR.z,'#ff4fa3',6);dot(SHOP_FOOD.x,SHOP_FOOD.z,'#ff9a3a',6);
+  if(waypoint){let wx=waypoint[0]-P.x,wz=waypoint[1]-P.z;const l=Math.hypot(wx,wz),m=(S/2-12)/scale;if(l>m){wx*=m/l;wz*=m/l;}dot(P.x+wx,P.z+wz,'#b58cff',8);}
+  dot(heroPos[1-cur].x,heroPos[1-cur].z,'#38e8ff',5);
+  for(const r of remotes.values())if(r.has)dot(r.x,r.z,'#8cff3a',7);
+  if(objective[1]!==null){
+    let dx=objective[1]-P.x,dz=objective[2]-P.z;const l=Math.hypot(dx,dz),max=(S/2-12)/scale;
+    if(l>max){dx*=max/l;dz*=max/l;}
+    g.fillStyle='#ffd166';g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.arc(dx,dz,8,0,6.283);g.fill();g.stroke();
+  }
+  g.setTransform(1,0,0,1,0,0);g.translate(S/2,S/2);g.rotate(camYaw-P.face+Math.PI);
+  g.fillStyle='#ff4fa3';g.strokeStyle='#fff';g.lineWidth=2;
+  g.beginPath();g.moveTo(0,-10);g.lineTo(7,8);g.lineTo(0,4);g.lineTo(-7,8);g.closePath();g.fill();g.stroke();
+}
+let toastTimer=0;
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.opacity=1;toastTimer=2.2;}
+let hudTimer=0,lastZone=zoneAt(SPAWN.x,SPAWN.z);
+function updateHUD(dt){
+  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0;}
+  hudTimer-=dt;if(hudTimer>0)return;hudTimer=0.1;
+  drawMap();
+  const zone=zoneAt(P.x,P.z);
+  if(zone!==lastZone){lastZone=zone;toast('📍 '+ZONE_TH[zone]);}
+  const far=objective[1]!==null?' • '+Math.round(Math.hypot(objective[1]-P.x,objective[2]-P.z))+' ม.':'';
+  $('goal').textContent=objective[0]+far;
+  const n=starCount();
+  $('stars').textContent='★'.repeat(n)+'☆'.repeat(5-n);
+  $('stars').style.color=n?(!seen&&clockT%0.6<0.3?'#ffffff55':'#ffd166'):'#fff5';
+  $('money').textContent='฿'+money;
+  $('vinfo').textContent=driving?driving.T.name+' • '+Math.round(vSpeed(driving)*3.6)+' กม./ชม. • สภาพ '+Math.round(driving.hp/driving.T.hp*100)+'% • ไนโตร '+Math.round(nitro*100)+'%':'';
+  const hh=Math.floor(hour),mm=Math.floor((hour%1)*60);
+  $('clock').textContent=(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm+(rainAmt>0.3?' 🌧':nightAmt>0.5?' 🌙':' ☀️');
+  $('hp').style.width=P.hp+'%';
+  if(AC){
+    rainGain.gain.value=rainAmt*0.16;
+    const near_=clamp(1-(SHORE-P.z)/140,0,1);
+    waveGain.gain.value=near_*(0.18+Math.sin(clockT*0.9)*0.12);
+  }
+}
+
+/* ========== รูปทรงรวมชิ้น (1 โมเดล = 1 draw call) ========== */
+function boxesGeo(list){
+  const T=[];
+  for(const b of list){
+    const w=b[0]/2,h=b[1]/2,d=b[2]/2,x0=b[3]-w,x1=b[3]+w,y0=b[4]-h,y1=b[4]+h,z0=b[5]-d,z1=b[5]+d,c=b[6];
+    const F=[[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],[[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],
+      [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],
+      [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]];
+    for(const q of F)T.push([q[0],q[1],q[2],c],[q[0],q[2],q[3],c]);
+  }
+  return triGeo(T);
+}
+const vcMat=new THREE.MeshLambertMaterial({vertexColors:true});
+
+/* ========== ยานพาหนะ ========== */
+const VT={
+  sedan:{name:'รถเก๋ง',max:24,acc:10,turn:1.9,grip:6,r:1.1,len:1.4,hp:100},
+  sport:{name:'รถสปอร์ต',max:38,acc:18,turn:2.2,grip:4,r:1.1,len:1.4,hp:80},
+  bike:{name:'มอเตอร์ไซค์',max:30,acc:15,turn:2.9,grip:9,r:0.55,len:0.7,hp:60},
+  boat:{name:'เรือเร็ว',max:23,acc:7,turn:1.5,grip:1.1,r:1.3,len:1.6,hp:100},
+  police:{name:'รถตำรวจ',max:27,acc:12,turn:2.4,grip:7,r:1.1,len:1.4,hp:140},
+  van:{name:'รถตู้',max:20,acc:8,turn:1.7,grip:6,r:1.2,len:1.5,hp:140}
+};
+const geoCache={};
+function vehGeo(type,color){
+  const key=type+color;if(geoCache[key])return geoCache[key];
+  const B=[],K=0x15161c,G=0x6fc3e8,Y=0xfff3b0,R=0xff3b3b;
+  const wheel=(x,z,s)=>{B.push([0.32,s,s,x,s/2,z,K],[0.34,s*0.45,s*0.45,x,s/2,z,0xc9ccd6]);};
+  if(type==='bike'){
+    wheel(0,0.75,0.66);wheel(0,-0.75,0.66);
+    B.push([0.34,0.34,1.2,0,0.68,0,color],[0.3,0.12,0.6,0,0.92,-0.3,K],[0.12,0.6,0.12,0,0.9,0.62,0x888888],[0.8,0.08,0.08,0,1.18,0.58,K],[0.2,0.18,0.1,0,0.98,0.72,Y],[0.18,0.14,0.08,0,0.78,-0.68,R]);
+  }else if(type==='boat'){
+    B.push([2.2,0.6,4,0,0.3,-0.3,color],[1.6,0.55,0.9,0,0.32,2.1,color],[0.8,0.45,0.7,0,0.34,2.8,color],[2.3,0.14,4,0,0.62,-0.3,0xffffff],
+      [1.5,0.5,0.1,0,0.95,0.7,G],[0.9,0.35,0.5,0,0.85,-0.5,0x8a5f3b],[0.6,0.9,0.5,0,0.7,-2.5,K]);
+  }else{
+    const sport=type==='sport',van=type==='van';
+    const h=sport?0.48:0.62,top=0.4+h;
+    B.push([2.1,h,4.3,0,0.4+h/2,0,color]);
+    if(van){B.push([2.0,1.1,3.1,0,top+0.55,-0.5,color],[2.02,0.45,0.9,0,top+0.65,0.6,G],[1.8,0.6,0.08,0,top+0.6,1.08,G]);}
+    else{const ch=sport?0.46:0.68,cz=sport?-0.55:-0.3;
+      B.push([1.84,ch,2.1,0,top+ch/2,cz,G],[1.9,0.12,1.7,0,top+ch+0.04,cz-0.1,color],[1.88,ch,0.16,0,top+ch/2,cz-0.2,color]);}
+    if(sport)B.push([2.0,0.1,0.45,0,top+0.4,-2.0,K],[0.1,0.35,0.1,-0.7,top+0.18,-2.0,K],[0.1,0.35,0.1,0.7,top+0.18,-2.0,K],[0.3,0.02,4.32,0,top+0.01,0,0xffffff]);
+    B.push([0.45,0.18,0.06,-0.65,0.75,2.17,Y],[0.45,0.18,0.06,0.65,0.75,2.17,Y],[0.45,0.18,0.06,-0.65,0.75,-2.17,R],[0.45,0.18,0.06,0.65,0.75,-2.17,R]);
+    if(type==='police')B.push([2.12,0.3,1.4,0,0.75,0,0xffffff],[0.6,0.2,0.4,-0.35,top+0.84,-0.3,0xff2233],[0.6,0.2,0.4,0.35,top+0.84,-0.3,0x2266ff]);
+    for(const x of[-1,1])for(const z of[-1.4,1.4])wheel(x,z,0.75);
+  }
+  return geoCache[key]=boxesGeo(B);
+}
+const vehicles=[];
+function addVehicle(type,color,x,z,h,role){
+  const T=VT[type],mesh=new THREE.Mesh(vehGeo(type,color),vcMat);scene.add(mesh);addHeadlight(mesh,type);
+  const v={type,T,color,mesh,x,z,h,vx:0,vz:0,y:type==='boat'?-0.5:0,hp:T.hp,role,smoke:0,stuck:0,wait:0,home:{x,z,h}};
+  vehicles.push(v);placeVeh(v);return v;
+}
+function placeVeh(v){v.mesh.position.set(v.x,v.y,v.z);v.mesh.rotation.y=v.h;}
+function removeVehicle(v){scene.remove(v.mesh);const i=vehicles.indexOf(v);if(i>=0)vehicles.splice(i,1);}
+const vSpeed=v=>Math.hypot(v.vx,v.vz);
+function spawnParked(){
+  addVehicle('sedan',0x2e86ab,5.6,197,Math.PI,'parked');
+  addVehicle('sport',0xff2e88,-5.6,196,0,'parked');
+  addVehicle('bike',0xffc233,6,213,Math.PI,'parked');
+  addVehicle('boat',0xff6b35,16,310,Math.PI/2,'parked');
+  addVehicle('boat',0x7b5cff,279,345,0,'parked');
+  addVehicle('sport',0x35e08a,-294.4,-48,0,'parked');
+  addVehicle('bike',0xe8473f,306,268,Math.PI/2,'parked');
+}
+function waterOK(x,z){return z>SHORE+4&&z<640&&x>-560&&x<560&&!PIERS.some(p=>Math.abs(x-p)<6.2&&z<391);}
+function landOK(x,z){return x>XMIN-30&&x<XMAX+30&&z>ZMIN-30&&(z<SHORE-0.5||(x<240&&z<SHORE+1.5)||onPier(x,z));}
+
+let driving=null;
+/* ชนตึก/สิ่งของ: ดันออกแล้วไถลไปตามผนัง */
+function vehCollide(v){
+  const T=v.T,fx=Math.sin(v.h),fz=Math.cos(v.h);
+  let impact=0;
+  if(v.type!=='boat'){
+    for(const o of[T.len,0,-T.len]){
+      const px=v.x+fx*o,pz=v.z+fz*o;
+      const set=new Set(near(px,pz).concat(near(px+T.r,pz+T.r),near(px-T.r,pz-T.r),near(px+T.r,pz-T.r),near(px-T.r,pz+T.r)));
+      for(const c of set){
+        if(c.h<0.4)continue;
+        const cx=clamp(v.x+fx*o,c.x0,c.x1),cz=clamp(v.z+fz*o,c.z0,c.z1);
+        let nx=v.x+fx*o-cx,nz=v.z+fz*o-cz,d=Math.hypot(nx,nz);
+        if(d>=T.r)continue;
+        if(d<0.001){nx=v.x-(c.x0+c.x1)/2;nz=v.z-(c.z0+c.z1)/2;d=Math.hypot(nx,nz)||1;nx/=d;nz/=d;d=0;}else{nx/=d;nz/=d;}
+        v.x+=nx*(T.r-d);v.z+=nz*(T.r-d);
+        const into=v.vx*nx+v.vz*nz;
+        if(into<0){v.vx-=into*nx*1.25;v.vz-=into*nz*1.25;impact=Math.max(impact,-into);}
+      }
+    }
+  }
+  return impact;
+}
+function damage(v,impact){
+  if(impact<5)return;
+  v.hp=Math.max(v.role==='police'?70:0,v.hp-(impact-4)*1.6);
+  if(v===driving){noiseHit(700,0.3,Math.min(0.7,impact/30));tone(120,40,0.2,0.3,'square');
+    if(navigator.vibrate)try{navigator.vibrate(40);}catch(e){}
+    if(v.hp===0)toast('เครื่องยนต์พัง! ลงแล้วหาคันใหม่');}
+}
+/* ฟิสิกส์ขับขี่: thr = คันเร่ง(-1..1), steer = เลี้ยวขวาเป็นบวก */
+function drive(v,dt,thr,steer,brake){
+  const T=v.T,fx=Math.sin(v.h),fz=Math.cos(v.h),rx=-fz,rz=fx;
+  let f=v.vx*fx+v.vz*fz,s=v.vx*rx+v.vz*rz;
+  const power=v.hp<=0?0:v.hp<T.hp*0.3?0.6:1;
+  if(thr>0.05)f+=T.acc*thr*dt*power*(f<0?2:1);
+  else if(thr<-0.05)f+=(f>0.5?T.acc*2.2:T.acc*0.6*power)*thr*dt;
+  if(brake)f-=Math.sign(f)*Math.min(Math.abs(f),(v.type==='boat'?8:24)*dt);
+  f-=f*(v.type==='boat'?0.35:0.18)*dt;
+  if(v.boost)f+=16*dt*power;
+  f=clamp(f,-7,T.max*power*(v.boost?1.35:1));
+  let grip=T.grip*(1-rainAmt*0.3)*(brake?0.35:1);
+  s*=Math.exp(-grip*dt);
+  v.h-=steer*T.turn*clamp(f/7,-1,1)*(1-Math.min(0.45,Math.abs(f)/80))*dt;
+  v.vx=fx*f+rx*s;v.vz=fz*f+rz*s;
+  const n=Math.ceil(vSpeed(v)*dt/0.5)||1;let impact=0;
+  for(let i=0;i<n;i++){
+    const ox=v.x,oz=v.z;
+    v.x+=v.vx*dt/n;v.z+=v.vz*dt/n;
+    const ok=v.type==='boat'?waterOK:landOK;
+    if(!ok(v.x,v.z)&&ok(ox,oz)){impact=Math.max(impact,vSpeed(v)*0.6);v.x=ox;v.z=oz;v.vx*=-0.3;v.vz*=-0.3;}
+    impact=Math.max(impact,vehCollide(v));
+  }
+  damage(v,impact);
+  if(v.type==='boat')v.y=-0.5+Math.sin(clockT*3+v.x)*0.06;
+}
+function vehiclePairs(){
+  for(let i=0;i<vehicles.length;i++)for(let j=i+1;j<vehicles.length;j++){
+    const a=vehicles[i],b=vehicles[j];
+    if(a!==driving&&b!==driving&&a.role!=='police'&&b.role!=='police')continue;
+    let dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),min=a.T.r+b.T.r+0.4;
+    if(d>=min||d<0.001)continue;
+    dx/=d;dz/=d;const push=(min-d)/2;
+    a.x-=dx*push;a.z-=dz*push;b.x+=dx*push;b.z+=dz*push;
+    const rel=(a.vx-b.vx)*dx+(a.vz-b.vz)*dz;
+    if(rel>0){a.vx-=dx*rel*0.65;a.vz-=dz*rel*0.65;b.vx+=dx*rel*0.65;b.vz+=dz*rel*0.65;
+      damage(a,rel*0.8);damage(b,rel*0.8);
+      const other=a===driving?b:b===driving?a:null;
+      if(other&&other.role==='police'&&rel>6)crime(0.6,'police');
+    }
+  }
+}
+
+/* ========== คน (NPC) ========== */
+function npcRig(shirt,pants,skin,hair,hat){
+  const g=new THREE.Group(),key='n'+[shirt,skin,hair,hat].join();
+  if(!geoCache[key]){
+    const B=[[0.55,0.65,0.3,0,1.22,0,shirt],[0.38,0.38,0.36,0,1.76,0,skin],[0.42,0.13,0.4,0,1.99,-0.01,hair],[0.42,0.24,0.09,0,1.82,-0.18,hair],
+      [0.06,0.07,0.02,-0.09,1.8,0.19,0x111111],[0.06,0.07,0.02,0.09,1.8,0.19,0x111111]];
+    if(hat)B.push([0.5,0.14,0.48,0,2.09,0,hat],[0.4,0.04,0.25,0,2.04,0.3,hat]);
+    geoCache[key]=boxesGeo(B);
+  }
+  g.add(new THREE.Mesh(geoCache[key],vcMat));
+  const part=(k,list,x,y)=>{if(!geoCache[k])geoCache[k]=boxesGeo(list);const m=new THREE.Mesh(geoCache[k],vcMat);m.position.set(x,y,0);g.add(m);return m;};
+  const legs=[-0.15,0.15].map(x=>part('l'+pants,[[0.21,0.86,0.23,0,-0.43,0,pants],[0.23,0.12,0.33,0,-0.85,0.05,0xfff4e0]],x,0.9));
+  const arms=[-0.36,0.36].map(x=>part('a'+shirt+'-'+skin,[[0.15,0.34,0.17,0,-0.16,0,shirt],[0.13,0.34,0.14,0,-0.49,0,skin]],x,1.5));
+  scene.add(g);
+  return{g,legs,arms};
+}
+function walkAnim(rig,phase,amp){
+  const s=Math.sin(phase)*amp;
+  rig.legs[0].rotation.x=s;rig.legs[1].rotation.x=-s;rig.arms[0].rotation.x=-s*0.8;rig.arms[1].rotation.x=s*0.8;
+}
+const SHIRTS=[0xff7b54,0x5aa9ff,0xffd166,0x8ee28e,0xd98cff,0xffffff,0xff5d8f,0x2ec4b6];
+const PANTSC=[0x2b3157,0x5b4636,0x3a3a3a,0x6d7fa8];
+const SKINS=[0xd99a6c,0xf0c39a,0xb87a4e,0xe5ab7d];
+const HAIRS=[0x1c1210,0x3b2416,0x111111,0x9a9a9a];
+const pick=a=>a[(Math.random()*a.length)|0];
+
+/* บทสนทนาชาวเมือง (เขียนใหม่ทั้งหมด) */
+const FOLKS=[
+ {n:'ป้าแหวว แม่ค้าขนม',hi:'หลานเอ๊ย ขนมครกร้อนๆ ไหมจ๊ะ',news:'ได้ยินว่าบริษัทแก้วครามจะรื้อตลาดปลาโคมส้ม คนแถวนี้นอนไม่หลับกันหมด',way:'ร้านซ่อมรถเฟืองทองเหรอ ดูจุดสีเขียวในแผนที่สิจ๊ะ'},
+ {n:'ลุงชัย คนขับรถรับจ้าง',hi:'จะไปไหนล่ะหนุ่มสาว ลุงรู้ทุกซอย',news:'ช่วงนี้มีรถตู้สีดำวิ่งไปท่าเรือตอนเย็นบ่อยๆ ไม่ชอบมาพากลเลย',way:'ท่าเรืออยู่ทางตะวันออก มีเครนสีส้มสูงๆ เห็นแต่ไกล'},
+ {n:'น้องมิว นักศึกษา',hi:'หวัดดีค่ะ! ถ่ายรูปป้ายนีออนอยู่พอดี',news:'กลางคืนย่านตึกสูงสวยมาก แต่ฝนตกทีถนนลื่นสุดๆ ขับระวังนะคะ',way:'ร้านเสื้อผ้าลายคลื่นดูจุดสีชมพูในแผนที่เลยค่ะ'},
+ {n:'พี่ต้อม นักโต้คลื่น',hi:'โย่ว คลื่นวันนี้กำลังดีเลยเพื่อน',news:'เมื่อคืนเห็นเรือไม่เปิดไฟลอยอยู่นอกหาด น่าสงสัยชะมัด',way:'เรือสีส้มจอดอยู่ริมหาด ขึ้นขับได้เลย'},
+ {n:'คุณนิด พนักงานออฟฟิศ',hi:'ขอโทษนะคะ รีบอยู่... แต่คุยได้แป๊บนึง',news:'คุณสิงห์แห่งแก้วครามซื้อตึกไปครึ่งเมืองแล้วค่ะ',way:'ถ้าตำรวจตาม ให้เลี้ยวหลังตึกให้พ้นสายตา เดี๋ยวเขาก็เลิกค่ะ'},
+ {n:'ตาบุญ ชาวประมง',hi:'ลมแบบนี้ เดี๋ยวฝนมาแน่',news:'โฉนดตลาดฉบับจริงน่ะ ยายคำแกบอกว่าหายไปตั้งแต่ปีก่อน',way:'สะพานปลาที่ท่าเรือมีเรือสีม่วงจอดอยู่ลำหนึ่ง'}
+];
+let peds=[];
+const PL=41.2;
+function loopPos(i,j,t){
+  t=((t%(PL*4))+PL*4)%(PL*4);
+  const x0=i*CELL+9.4,z0=j*CELL+9.4,k=Math.floor(t/PL),u=t-k*PL;
+  return k===0?[x0+u,z0]:k===1?[x0+PL,z0+u]:k===2?[x0+PL-u,z0+PL]:[x0,z0+PL-u];
+}
+function nearestLoop(i,j,x,z){
+  let best=0,bd=1e9;
+  for(let t=0;t<PL*4;t+=3){const q=loopPos(i,j,t),d=Math.hypot(q[0]-x,q[1]-z);if(d<bd){bd=d;best=t;}}
+  return best;
+}
+function newPed(){
+  for(let tries=0;tries<20;tries++){
+    const a=Math.random()*6.283,d=14+Math.random()*55,x=P.x+Math.cos(a)*d,z=P.z+Math.sin(a)*d;
+    let p=null;
+    if(z>ZROAD+8&&z<SHORE-2&&x>XMIN&&x<236)p={beach:true,x,z:258+Math.random()*36,dir:Math.random()<0.5?1:-1};
+    else if(x>XMIN&&x<XMAX&&z>ZMIN&&z<ZROAD){
+      const i=Math.floor(x/CELL),j=Math.floor(z/CELL),t=Math.random()*PL*4,q=loopPos(i,j,t);
+      p={i,j,t,x:q[0],z:q[1],dir:Math.random()<0.5?1:-1};
+    }
+    if(!p)continue;
+    const f=(Math.random()*FOLKS.length)|0;
+    Object.assign(p,{rig:npcRig(pick(SHIRTS),pick(PANTSC),pick(SKINS),pick(HAIRS),Math.random()<0.2?pick(SHIRTS):0),folk:FOLKS[f],y:0,h:0,phase:Math.random()*6,down:0,flee:0,gave:false,speed:1.2+Math.random()*0.8});
+    peds.push(p);return;
+  }
+}
+function knockPed(p,fx,fz){
+  p.down=2.2;p.kx=fx*5;p.kz=fz*5;p.vy=4;
+  pow(p.x,2.2,p.z);tone(500,160,0.25,0.25,'triangle');
+}
+function updatePeds(dt){
+  const want=[8,12,18][settings.q];
+  if(peds.length<want)newPed();
+  for(let n=peds.length-1;n>=0;n--){
+    const p=peds[n],dp=Math.hypot(p.x-P.x,p.z-P.z);
+    if(dp>95){scene.remove(p.rig.g);peds.splice(n,1);continue;}
+    if(p.down>0){
+      p.down-=dt;p.vy-=14*dt;p.y=Math.max(0,p.y+p.vy*dt);
+      if(!blocked(p.x+p.kx*dt,p.z+p.kz*dt,0)){p.x+=p.kx*dt;p.z+=p.kz*dt;}
+      p.kx*=Math.exp(-3*dt);p.kz*=Math.exp(-3*dt);
+      p.rig.g.rotation.x=p.down>0.4?-1.45:-1.45*p.down/0.4;
+      if(p.down<=0){p.rig.g.rotation.x=0;p.flee=6;p.y=0;}
+    }else{
+      let sp=p.speed;
+      /* หลบรถที่พุ่งเข้ามา */
+      for(const v of vehicles){
+        const s=vSpeed(v);if(s<3||v.type==='boat')continue;
+        const ox=p.x-v.x,oz=p.z-v.z,d=Math.hypot(ox,oz);
+        if(d<v.T.r+0.7&&v===driving&&s>5){knockPed(p,v.vx/s,v.vz/s);crime(0.8,'hit');break;}
+        if(d<7&&(ox*v.vx+oz*v.vz)>0){
+          const side=(ox*v.vz-oz*v.vx)>0?1:-1,nx=p.x+v.vz/s*side*4*dt,nz=p.z-v.vx/s*side*4*dt;
+          if(!blocked(nx,nz,0)){p.x=nx;p.z=nz;}
+        }
+      }
+      if(p.flee>0){p.flee-=dt;sp=4.5;}
+      let tx,tz;
+      if(p.beach){tx=p.x+p.dir*3;tz=p.z;if(tx>234||tx<XMIN)p.dir*=-1;}
+      else{p.t+=p.dir*sp*dt;const q=loopPos(p.i,p.j,p.t);tx=q[0];tz=q[1];}
+      const ox=tx-p.x,oz=tz-p.z,d=Math.hypot(ox,oz);
+      if(d>0.02){
+        const step=Math.min(d,sp*(p.beach?1:1.5)*dt);
+        p.x+=ox/d*step;p.z+=oz/d*step;p.h=Math.atan2(ox,oz);
+      }
+      p.phase+=dt*(2+sp*1.8);walkAnim(p.rig,p.phase,p.flee>0?0.9:0.45);
+    }
+    p.rig.g.position.set(p.x,p.y,p.z);p.rig.g.rotation.y=p.h;
+  }
+}
+
+/* ========== การจราจร ========== */
+const LANE=2.8;
+const rightOf=(dx,dz)=>[-dz,dx];
+function validNode(x,z){return x>=XMIN&&x<=XMAX&&z>=ZMIN&&z<=ZROAD;}
+function newTraffic(){
+  for(let t=0;t<15;t++){
+    const a=Math.random()*6.283,d=55+Math.random()*100;
+    const nx=Math.round((P.x+Math.cos(a)*d)/CELL)*CELL,nz=Math.round((P.z+Math.sin(a)*d)/CELL)*CELL;
+    if(!validNode(nx,nz))continue;
+    const D=pick([[1,0],[-1,0],[0,1],[0,-1]]);
+    if(!validNode(nx+D[0]*CELL,nz+D[1]*CELL))continue;
+    const r=rightOf(D[0],D[1]),x=nx+D[0]*30+r[0]*LANE,z=nz+D[1]*30+r[1]*LANE;
+    if(Math.hypot(x-P.x,z-P.z)<40||vehicles.some(v=>Math.hypot(v.x-x,v.z-z)<12))continue;
+    const type=Math.random()<0.15?'sport':Math.random()<0.12?'bike':Math.random()<0.12?'van':'sedan';
+    const v=addVehicle(type,pick(SHIRTS),x,z,Math.atan2(D[0],D[1]),'traffic');
+    Object.assign(v,{dx:D[0],dz:D[1],node:[nx+D[0]*CELL,nz+D[1]*CELL],next:null,sp:0,cruise:8+Math.random()*4,off:LANE});
+    return;
+  }
+}
+function lightRed(dx){
+  const p=clockT%20;
+  return dx!==0?!(p>=10&&p<18):!(p<8);
+}
+function chooseNext(v){
+  const [nx,nz]=v.node,opts=[];
+  for(const D of[[1,0],[-1,0],[0,1],[0,-1]]){
+    if(D[0]===-v.dx&&D[1]===-v.dz)continue;
+    if(validNode(nx+D[0]*CELL,nz+D[1]*CELL))opts.push(D);
+  }
+  const straight=opts.find(D=>D[0]===v.dx&&D[1]===v.dz);
+  return straight&&Math.random()<0.6?straight:pick(opts.length?opts:[[-v.dx,-v.dz]]);
+}
+function updateTraffic(dt){
+  const want=[5,8,12][settings.q];
+  let count=0;
+  for(let i=vehicles.length-1;i>=0;i--){
+    const v=vehicles[i];if(v.role!=='traffic')continue;
+    if(Math.hypot(v.x-P.x,v.z-P.z)>200){removeVehicle(v);continue;}
+    count++;
+    if(!v.next)v.next=chooseNext(v);
+    const along=(v.node[0]-v.x)*v.dx+(v.node[1]-v.z)*v.dz; /* ระยะถึงกลางสี่แยก */
+    let target=v.cruise*(1-rainAmt*0.25),red=false;
+    if(along>8&&along<17&&lightRed(v.dx)){target=Math.max(0,(along-9.5)*1.5);red=true;}
+    let block=false;
+    const check=(x,z,w)=>{const ox=x-v.x,oz=z-v.z,f=ox*v.dx+oz*v.dz,s=Math.abs(ox*v.dz-oz*v.dx);if(f>0&&f<5+w+v.sp*0.5&&s<w+1)block=true;};
+    for(const o of vehicles)if(o!==v)check(o.x,o.z,o.T.r);
+    if(!driving)check(P.x,P.z,0.6);
+    for(const p of peds)check(p.x,p.z,0.4);
+    if(block){target=0;v.wait+=dt;if(v.wait>1.2&&v.wait<1.2+dt&&Math.hypot(v.x-P.x,v.z-P.z)<20)tone(380,370,0.35,0.12,'square');}
+    /* รอนานเกินไปให้เบี่ยงแซงสิ่งกีดขวาง */
+    if(v.wait>3){v.off=-0.4;target=4;if(v.wait>7){v.wait=0;v.off=LANE;}}else if(!block)v.wait=Math.max(0,v.wait-dt*0.4);
+    v.sp+=clamp(target-v.sp,-22*dt,6*dt);
+    const r=rightOf(v.dx,v.dz);
+    const lat=v.dx!==0?v.node[1]+r[1]*v.off:v.node[0]+r[0]*v.off;
+    v.x+=v.dx*v.sp*dt;v.z+=v.dz*v.sp*dt;
+    if(v.dx!==0)v.z+=(lat-v.z)*Math.min(1,dt*4);else v.x+=(lat-v.x)*Math.min(1,dt*4);
+    const nr=rightOf(v.next[0],v.next[1]),turn=nr[0]*v.dx*LANE+nr[1]*v.dz*LANE;
+    const same=v.next[0]===v.dx&&v.next[1]===v.dz;
+    if(along<=(same?0:-turn)){
+      v.dx=v.next[0];v.dz=v.next[1];v.node=[v.node[0]+v.dx*CELL,v.node[1]+v.dz*CELL];v.next=null;
+    }
+    let dh=Math.atan2(v.dx,v.dz)-v.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));v.h+=dh*Math.min(1,dt*7);
+    v.vx=v.dx*v.sp;v.vz=v.dz*v.sp;
+  }
+  if(count<want)newTraffic();
+}
+
+/* ========== ค่าหัวและตำรวจ ========== */
+let heat=0,evade=0,arrest=0,seen=false,crimeCool={},officers=[],copTimer=0;
+const starCount=()=>Math.min(5,Math.ceil(heat-0.001));
+function crime(amount,kind){
+  if(kind&&crimeCool[kind]>clockT)return;
+  if(kind)crimeCool[kind]=clockT+1.5;
+  const before=starCount();
+  heat=Math.min(5,Math.max(heat+amount,before===0?1:0));evade=0;
+  if(starCount()>before){toast('ค่าหัว '+'★'.repeat(starCount())+' ตำรวจกำลังมา!');tone(700,1000,0.3,0.2,'square');}
+}
+function lineClear(ax,az,bx,bz){
+  const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/3);
+  for(let i=1;i<n;i++){
+    const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n;
+    for(const c of near(x,z))if(c.h>3&&c.x1-c.x0>3&&x>c.x0&&x<c.x1&&z>c.z0&&z<c.z1)return false;
+  }
+  return true;
+}
+function spawnCop(){
+  for(let t=0;t<20;t++){
+    const a=Math.random()*6.283,d=70+Math.random()*60;
+    const nx=Math.round((P.x+Math.cos(a)*d)/CELL)*CELL,nz=Math.round((P.z+Math.sin(a)*d)/CELL)*CELL;
+    if(!validNode(nx,nz)||Math.hypot(nx-P.x,nz-P.z)<50)continue;
+    const v=addVehicle('police',0x1d2a55,nx,nz,Math.atan2(P.x-nx,P.z-nz),'police');
+    v.node=[nx,nz];v.prev=null;v.back=0;v.dropped=false;return;
+  }
+}
+function copWaypoint(v){
+  let best=null,bd=1e9;
+  for(const D of[[1,0],[-1,0],[0,1],[0,-1]]){
+    const x=v.node[0]+D[0]*CELL,z=v.node[1]+D[1]*CELL;
+    if(!validNode(x,z))continue;
+    let d=Math.hypot(P.x-x,P.z-z);
+    if(v.prev&&v.prev[0]===x&&v.prev[1]===z)d+=60;
+    if(d<bd){bd=d;best=[x,z];}
+  }
+  v.prev=v.node;v.node=best;
+}
+function updatePolice(dt){
+  const stars=starCount();
+  const cars=vehicles.filter(v=>v.role==='police');
+  copTimer-=dt;
+  if(stars>0&&cars.length<stars&&copTimer<=0){spawnCop();copTimer=2.5;}
+  let isSeen=false,close=false;
+  for(const v of cars){
+    const d=Math.hypot(v.x-P.x,v.z-P.z);
+    if(d>230||(stars===0&&d>50)){removeVehicle(v);continue;}
+    if(stars===0){drive(v,dt,0,0,true);continue;}
+    const los=d<70&&lineClear(v.x,v.z,P.x,P.z);
+    if(los)isSeen=true;
+    if(Math.hypot(v.x-v.node[0],v.z-v.node[1])<8)copWaypoint(v);
+    let tx=v.node[0],tz=v.node[1];
+    if(los&&d<40){tx=P.x;tz=P.z;}
+    let diff=Math.atan2(tx-v.x,tz-v.z)-v.h;diff=Math.atan2(Math.sin(diff),Math.cos(diff));
+    let thr=Math.abs(diff)>1?0.35:0.8+stars*0.04,steer=clamp(-diff*2,-1,1),brake=false;
+    if(!driving&&d<9){thr=0;brake=true;}
+    if(Math.abs(diff)>0.8&&vSpeed(v)>12)brake=true;
+    if(v.back>0){v.back-=dt;thr=-1;steer=-steer;brake=false;}
+    else if(thr>0&&vSpeed(v)<1){v.stuck+=dt;if(v.stuck>1.5){v.back=1.2;v.stuck=0;v.node=[Math.round(v.x/CELL)*CELL,clamp(Math.round(v.z/CELL)*CELL,ZMIN,ZROAD)];v.prev=null;}}
+    else v.stuck=0;
+    drive(v,dt,thr,steer,brake);
+    if(d<4.2)close=true;
+    if(d<13&&(!driving||vSpeed(driving)<3)&&officers.length<stars&&!v.dropped){
+      const o={rig:npcRig(0x2c3f7c,0x1a2238,pick(SKINS),0x111111,0x2c3f7c),x:v.x+Math.cos(v.h)*2,z:v.z-Math.sin(v.h)*2,phase:0,cool:0,down:0};
+      officers.push(o);v.dropped=true;
+    }
+  }
+  for(let i=officers.length-1;i>=0;i--){
+    const o=officers[i],ox=P.x-o.x,oz=P.z-o.z,d=Math.hypot(ox,oz)||1;
+    if(stars===0||d>110){scene.remove(o.rig.g);officers.splice(i,1);continue;}
+    if(d<45&&lineClear(o.x,o.z,P.x,P.z))isSeen=true;
+    o.cool-=dt;
+    if(o.down>0){o.down-=dt;o.rig.g.rotation.x=-1.45;}
+    else{
+      o.rig.g.rotation.x=0;
+      if(d>1.3){
+        const s=(4.8+stars*0.35)*dt;
+        if(!blocked(o.x+ox/d*s,o.z,0))o.x+=ox/d*s;
+        if(!blocked(o.x,o.z+oz/d*s,0))o.z+=oz/d*s;
+        o.phase+=dt*11;walkAnim(o.rig,o.phase,0.9);
+      }else{
+        walkAnim(o.rig,0,0);close=true;
+        if(!driving&&stars>=2&&o.cool<=0){o.cool=1.4;P.hp-=7;pow(P.x,2,P.z);tone(200,80,0.15,0.3,'square');}
+      }
+    }
+    o.rig.g.position.set(o.x,0,o.z);o.rig.g.rotation.y=Math.atan2(ox,oz);
+  }
+  seen=isSeen;
+  if(stars>0){
+    if(isSeen)evade=0;else{
+      evade+=dt;
+      if(evade>7){heat=stars-1;evade=2;toast(heat>0?'หลบได้แล้ว ดาวลดลง':'หนีพ้นตำรวจแล้ว! 😎');tone(600,900,0.3,0.15,'triangle');}
+    }
+    const slow=driving?vSpeed(driving)<2:Math.hypot(P.vx,P.vz)<3;
+    if(close&&slow){arrest+=dt;if(arrest>0.4&&toastTimer<=0)toast('กำลังถูกจับ! รีบหนี!');}else arrest=Math.max(0,arrest-dt);
+    if(arrest>2.2)knockedOut('คุณถูกจับ! เสียค่าปรับ',Math.min(money,150*stars));
+  }else arrest=0;
+}
+function clearPolice(){
+  heat=0;arrest=0;evade=0;
+  vehicles.filter(v=>v.role==='police').forEach(removeVehicle);
+  officers.forEach(o=>scene.remove(o.rig.g));officers=[];
+}
+function knockedOut(msg,fee){
+  money-=fee;stats.busted++;endJob(null);riding=null;
+  if(driving)leaveVehicle(true);
+  clearPolice();if(mission)failMission(null);
+  P.x=SPAWN.x;P.z=SPAWN.z;P.y=0;P.vx=P.vz=0;P.hp=100;camYaw=0;
+  streamChunks(P.x,P.z,true);saveGame();
+  say([['ระบบ',msg+' ฿'+fee+' แล้วกลับมาที่จุดเริ่มต้น']]);
+}
+
+/* ========== บทสนทนา ========== */
+let dlgNext=null;
+function showDlg(name,text,choices){
+  $('dName').textContent=name;$('dText').textContent=text;
+  const box_=$('dChoices');box_.innerHTML='';
+  for(const c of choices){
+    const b=document.createElement('button');b.className='opt';b.textContent=c.t;b.onclick=c.fn;box_.appendChild(b);
+  }
+  if(state!=='dialog')setState('dialog');
+}
+function closeDlg(){setState('play');}
+function say(lines,done){
+  let i=0;
+  const step=()=>{
+    if(i>=lines.length){closeDlg();if(done)done();return;}
+    const l=lines[i++];showDlg(l[0],l[1],[{t:i<lines.length?'ถัดไป ▶':'ตกลง',fn:step}]);
+  };
+  step();
+}
+function talkPed(p){
+  stats.talk++;
+  const f=p.folk;
+  p.h=Math.atan2(P.x-p.x,P.z-p.z);p.rig.g.rotation.y=p.h;walkAnim(p.rig,0,0);
+  P.face=Math.atan2(p.x-P.x,p.z-P.z);hero.rotation.y=P.face;
+  const menu=text=>showDlg(f.n,text,[
+    {t:'มีข่าวอะไรบ้าง',fn:()=>menu(f.news)},
+    {t:'ถามทาง',fn:()=>menu(f.way)},
+    {t:'ชมว่าแต่งตัวเท่',fn:()=>{
+      if(!p.gave){p.gave=true;money+=20;tone(600,1200,0.2,0.15,'triangle');menu('ปากหวานจริง! เอ้า ค่าขนม ฿20');}
+      else menu('ชมอีกแล้ว เขินนะเนี่ย');
+    }},
+    {t:'ลาก่อน',fn:closeDlg}
+  ]);
+  menu(f.hi);
+}
+
+/* ========== ตัวเอกสองคน ========== */
+const NAMES=['ภู','มะลิ'];
+const OUTFITS=[[0x14b8a6,'เขียวทะเล'],[0xff6b35,'ส้มอาทิตย์'],[0x7b5cff,'ม่วงนีออน'],[0x2b2d42,'ดำกลางคืน'],[0xffd166,'เหลืองทราย']];
+let cur=0;
+const heroPos=[{x:SPAWN.x,z:SPAWN.z,face:Math.PI},{x:SPAWN.x+0.2,z:SPAWN.z-2.2,face:0}];
+let outfit=[0,1],money=500;
+function useRig(i){
+  const r=rigs[i];
+  hero=r.root;torso=r.torso;armL=r.armL;armR=r.armR;legL=r.legL;legR=r.legR;
+}
+function parkPartner(){
+  const o=1-cur,r=rigs[o],p=heroPos[o];
+  r.root.visible=true;r.root.position.set(p.x,0,p.z);r.root.rotation.y=p.face;
+  r.armL.root.rotation.set(0,0,-0.06);r.armR.root.rotation.set(0,0,0.06);r.armL.joint.rotation.x=r.armR.joint.rotation.x=-0.15;
+  r.legL.root.rotation.x=r.legR.root.rotation.x=r.legL.joint.rotation.x=r.legR.joint.rotation.x=0;
+  r.torso.rotation.set(0,0,0);
+}
+function setHero(i,teleport){
+  if(i!==cur){
+    heroPos[cur]={x:P.x,z:P.z,face:P.face};
+    cur=i;
+    if(teleport){P.x=heroPos[i].x;P.z=heroPos[i].z;P.face=heroPos[i].face;}
+    else heroPos[i]={x:P.x,z:P.z,face:P.face};
+  }
+  useRig(cur);rigs[cur].root.visible=!driving;
+  P.y=0;P.vx=P.vz=P.vy=0;
+  if(!teleport){const o=heroPos[1-cur];if(Math.hypot(o.x-P.x,o.z-P.z)<1.2)o.x+=1.6;}
+  parkPartner();animateHero(0);
+  $('who').textContent=NAMES[cur];
+}
+function trySwitch(){
+  if(riding)return toast('ลงรถก่อนสลับตัว');
+  if(driving)return toast('ลงรถก่อนสลับตัว');
+  if(starCount()>0)return toast('โดนตำรวจตามอยู่ สลับไม่ได้');
+  if(mission)return toast('อยู่ระหว่างภารกิจ สลับไม่ได้');
+  setHero(1-cur,true);camYaw=P.face+Math.PI;streamChunks(P.x,P.z,true);
+  toast('ตอนนี้เล่นเป็น '+NAMES[cur]);
+}
+function talkPartner(){
+  const o=NAMES[1-cur],m=MISSIONS[mi];
+  say([[o,m?'งานต่อไปคือ "'+m.title+'" ไปที่เสาแสงสีเหลืองกัน':'ตลาดรอดแล้ว วันนี้ขับเล่นให้ทั่วเมืองกันเถอะ'],
+       [NAMES[cur],m?'ได้เลย ลุยกัน':'จัดไป!']]);
+}
+
+/* ========== ขึ้น-ลงรถ ========== */
+function nearestVehicle(){
+  let best=null,bd=1e9;
+  for(const v of vehicles){
+    if(v.role==='police'||v.role==='racer'||v.role==='van')continue;
+    const d=Math.hypot(v.x-P.x,v.z-P.z)-v.T.r;
+    if(d<(v.type==='boat'?6:2.4)&&d<bd){bd=d;best=v;}
+  }
+  return best;
+}
+function enterVehicle(v){
+  if(v.role==='traffic'){
+    crime(1,'steal');
+    const ex=v.x+Math.cos(v.h)*2,ez=v.z-Math.sin(v.h)*2,onSand=ez>ZROAD+8,ci=Math.floor(ex/CELL),cj=Math.floor(ez/CELL);
+    peds.push({beach:onSand,i:ci,j:cj,t:nearestLoop(ci,cj,ex,ez),x:ex,z:ez,dir:1,rig:npcRig(pick(SHIRTS),pick(PANTSC),pick(SKINS),pick(HAIRS),0),folk:FOLKS[1],y:0,h:0,phase:0,down:0,flee:8,gave:false,speed:1.5});
+    toast('"เฮ้! นั่นรถผมนะ!"');
+  }
+  if(v.role==='traffic')v.home=null;
+  v.role='player';driving=v;rigs[cur].root.visible=v.type==='bike'||v.type==='boat';blob.visible=false;
+  camYaw=v.h+Math.PI;tone(90,220,0.4,0.2,'sawtooth');
+  toast(NAMES[cur]+' ขึ้น'+v.T.name);updateButtons();
+}
+function exitSpot(v){
+  for(let r=v.T.r+0.9;r<9;r+=0.8)for(let k=0;k<12;k++){
+    const a=v.h-Math.PI/2+k*Math.PI/6,x=v.x+Math.sin(a)*r,z=v.z+Math.cos(a)*r;
+    if(walkable(x,z)&&!blocked(x,z,0)&&!(x<240&&z>SHORE+6.5))return[x,z];
+  }
+  return null;
+}
+function leaveVehicle(force){
+  const v=driving;if(!v)return;
+  let s=exitSpot(v);
+  if(!s){if(!force)return toast('เข้าใกล้ฝั่งหรือสะพานก่อนจึงจะลงได้');s=[SPAWN.x,SPAWN.z];}
+  if(!force&&vSpeed(v)>12)return toast('เร็วเกินไป เบรกก่อน');
+  driving=null;v.role='parked';v.vx=v.vz=0;v.boost=false;input.nitro=false;
+  P.x=s[0];P.z=s[1];P.y=0;P.vx=P.vz=0;P.face=v.h;
+  rigs[cur].root.visible=true;blob.visible=true;legL.root.rotation.x=legR.root.rotation.x=0;
+  animateHero(0);updateButtons();
+}
+function updateDriving(dt){
+  const v=driving;
+  let thr=input.my,steer=input.mx;
+  if(keys.KeyW||keys.ArrowUp)thr=1;if(keys.KeyS||keys.ArrowDown)thr=-1;
+  if(keys.KeyD||keys.ArrowRight)steer=1;if(keys.KeyA||keys.ArrowLeft)steer=-1;
+  const brake=input.brake||!!keys.Space;
+  if(race&&race.count>0){thr=0;}
+  const want=(input.nitro||!!keys.ShiftLeft)&&nitro>0.02&&!(race&&race.count>0);
+  v.boost=want;nitro=clamp(nitro+(want?-0.38:0.1)*dt,0,1);
+  if(want&&Math.random()<dt*12)noiseHit(3000,0.12,0.08);
+  drive(v,dt,clamp(thr*1.25,-1,1),Math.sign(steer)*Math.pow(Math.abs(steer),1.4),brake);
+  if(input.attack){tone(410,400,0.4,0.2,'square');for(const p of peds)if(Math.hypot(p.x-v.x,p.z-v.z)<14)p.flee=2;}
+  input.attack=input.jump=false;
+  P.x=v.x;P.z=v.z;P.y=0;P.vx=v.vx;P.vz=v.vz;P.face=v.h;
+  if(v.type==='bike'||v.type==='boat'){
+    hero.position.set(v.x,v.y+(v.type==='bike'?0.18:0.12),v.z);hero.rotation.y=v.h;
+    torso.rotation.set(v.type==='bike'?0.35:0,0,0);
+    legL.root.rotation.x=legR.root.rotation.x=-1.3;legL.joint.rotation.x=legR.joint.rotation.x=1.3;
+    armL.root.rotation.set(-1.1,0,0);armR.root.rotation.set(-1.1,0,0);armL.joint.rotation.x=armR.joint.rotation.x=-0.3;
+  }
+}
+function pushFromVehicles(){
+  for(const v of vehicles){
+    if(v.type==='boat'||P.y>1.4)continue;
+    const fx=Math.sin(v.h),fz=Math.cos(v.h);
+    for(const o of[v.T.len,0,-v.T.len]){
+      const ox=P.x-(v.x+fx*o),oz=P.z-(v.z+fz*o),d=Math.hypot(ox,oz),min=v.T.r+RAD-0.1;
+      if(d<min&&d>0.001){
+        const nx=P.x+ox/d*(min-d),nz=P.z+oz/d*(min-d);
+        if(!blocked(nx,nz,P.y)){P.x=nx;P.z=nz;}
+        const s=vSpeed(v);if(s>7&&clockT>(P.hurtAt||0)){P.hurtAt=clockT+1.2;P.hp-=s*0.8;pow(P.x,2,P.z);P.vy=4;P.ground=false;}
+      }
+    }
+  }
+}
+
+/* ========== เสาแสง จุดหมาย ร้านค้า ========== */
+function beacon(color){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.4,9,16,1,true),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.32,side:THREE.DoubleSide,depthWrite:false}));
+  scene.add(m);m.position.set(0,4.5,0);return m;
+}
+const goalBeacon=beacon(0xffd166);
+const SHOP_FIX={x:-5,z:132},SHOP_WEAR={x:-9.2,z:216};
+beacon(0x35ff8a).position.set(SHOP_FIX.x,4.5,SHOP_FIX.z);
+beacon(0xff4fa3).position.set(SHOP_WEAR.x,4.5,SHOP_WEAR.z);
+let shopLock=false;
+function updateShops(){
+  if(riding)return;
+  const fix=Math.hypot(P.x-SHOP_FIX.x,P.z-SHOP_FIX.z)<4,wear=Math.hypot(P.x-SHOP_WEAR.x,P.z-SHOP_WEAR.z)<2.6,food=Math.hypot(P.x-SHOP_FOOD.x,P.z-SHOP_FOOD.z)<2.6;
+  if(!fix&&!wear&&!food){shopLock=false;return;}
+  if(shopLock)return;shopLock=true;
+  if(food&&!driving){
+    showDlg('ก๋วยเตี๋ยวป้าแหวว',P.hp>=99?'อิ่มอยู่เลยนี่ลูก ไว้หิวค่อยมานะ':'ชามละ ฿40 กินแล้วมีแรงเต็มเลย',(P.hp>=99?[]:[{t:'กิน 1 ชาม',fn:()=>{
+      closeDlg();if(money<40)return toast('เงินไม่พอ');money-=40;P.hp=100;toast('อร่อย! เลือดเต็มแล้ว');tone(500,900,0.3,0.2,'triangle');saveGame();}}]).concat([{t:'ไว้คราวหน้า',fn:closeDlg}]));
+    return;
+  }
+  if(fix){
+    if(!driving)return toast('ร้านซ่อมเฟืองทอง: ขับรถเข้ามาได้เลย');
+    if(driving.hp>=driving.T.hp)return toast('รถยังสภาพดี ไม่ต้องซ่อม');
+    if(money<100)return toast('เงินไม่พอ (ค่าซ่อม ฿100)');
+    money-=100;driving.hp=driving.T.hp;heat=Math.max(0,heat-1);toast('ซ่อมเสร็จแล้ว -฿100');tone(800,1400,0.4,0.2,'triangle');saveGame();
+  }else if(!driving){
+    showDlg('ร้านเสื้อผ้าลายคลื่น','เลือกสีเสื้อของ'+NAMES[cur]+' (ตัวละ ฿150)',
+      OUTFITS.map((o,i)=>({t:o[1],fn:()=>{
+        if(outfit[cur]!==i){if(money<150){closeDlg();return toast('เงินไม่พอ');}money-=150;outfit[cur]=i;paint(cur);saveGame();}
+        closeDlg();toast('หล่อสวยขึ้นเยอะ!');
+      }})).concat([{t:'ไม่ซื้อ',fn:closeDlg}]));
+  }
+}
+function paint(i){for(const m of rigs[i].shirt)m.material.color.setHex(OUTFITS[outfit[i]][0]);}
+
+/* ========== เนื้อเรื่องและภารกิจ ========== */
+let mi=0,mission=null,race=null,missionLock=0;
+const MISSIONS=[
+ {title:'กล่องของยายคำ',hero:0,x:9.2,z:176,reward:400,
+  start:[['ยายคำ','ภูเอ๊ย พรุ่งนี้บริษัทแก้วครามจะเอาเอกสารมาไล่พวกเราออกจากตลาดแล้ว'],['ภู','ตลาดนี้เป็นของยายไม่ใช่เหรอครับ'],['ยายคำ','ใช่ แต่โฉนดตัวจริงหายไป เอากล่องจดหมายเก่านี้ไปให้ครูวิทย์ที่ชานเมืองที เขาอ่านออก'],['ภู','ไว้ใจได้เลยครับ เดี๋ยวรีบไป']],
+  end:[['ครูวิทย์','ในจดหมายเขียนว่า มีคนเห็นโฉนดอยู่กับลูกน้องคุณสิงห์'],['ครูวิทย์','คนที่รู้เรื่องคือเจ้าต้น นักซิ่งประจำเมือง แต่มันคุยกับคนที่ชนะมันเท่านั้น'],['มะลิ','เรื่องแข่ง ปล่อยให้ช่างอย่างฉันเอง']]},
+ {title:'ซิ่งแลกความลับ',hero:1,x:9.2,z:150,reward:800,
+  start:[['เจ้าต้น','อยากรู้เรื่องโฉนดเหรอ ชนะฉันให้ได้ก่อนสิ'],['มะลิ','ได้ แล้วอย่าร้องล่ะ'],['ระบบ','ขึ้นรถหรือมอเตอร์ไซค์ แล้วขับผ่านเสาแสงตามลำดับให้ถึงเส้นชัยก่อนเจ้าต้น (รถสปอร์ตสีชมพูอยู่ใกล้ๆ จุดเริ่มเกม)']],
+  end:[['เจ้าต้น','ยอมแล้วๆ ...รถตู้สีดำของคุณสิงห์จะออกจากแถวนี้เย็นนี้'],['มะลิ','ภู ตามมันไป อย่าให้รู้ตัว']]},
+ {title:'เงาตามรถตู้',hero:0,x:69,z:171,reward:600,
+  start:[['มะลิ','รถตู้ดำคันนั้นไง ตามไปห่างๆ อย่าใกล้เกิน อย่าให้หลุด'],['ภู','ขอหายานพาหนะก่อนก็ได้ มันจะเริ่มวิ่งเมื่อฉันพร้อม']],
+  end:[['ภู','มันเข้าโกดังที่ท่าเรือ ฉันเห็นแฟ้มสีแดง'],['มะลิ','โฉนดของยายแน่ๆ คืนนี้เราไปเอาคืน']]},
+ {title:'คืนของที่ถูกขโมย',hero:1,x:300,z:262,reward:1000,
+  start:[['มะลิ','เจอแล้ว แฟ้มแดง โฉนดตัวจริงพร้อมตราประทับ'],['ยาม','ใครอยู่ตรงนั้น! ผมแจ้งตำรวจแล้วนะ'],['ภู','คุณสิงห์แจ้งว่าเราเป็นขโมย หนีก่อน ค่อยพิสูจน์ทีหลัง!']],
+  end:[['มะลิ','พ้นแล้ว... หัวใจจะวาย'],['ภู','นักข่าวพี่ดาวรออยู่บนเรือนอกชายหาด ส่งให้เขา ความจริงจะได้ออกข่าว']]},
+ {title:'ความจริงลอยขึ้นฝั่ง',hero:0,x:-9.2,z:184,reward:3000,
+  start:[['ยายคำ','คนของคุณสิงห์เฝ้าถนนไว้หมด ไปทางทะเลปลอดภัยกว่า'],['มะลิ','เรือสีส้มจอดรอที่ริมหาด ลุย!']],
+  end:[['พี่ดาว','โฉนดจริง ลายเซ็นครบ คืนนี้ทั้งเมืองจะได้รู้'],['คุณสิงห์','...ฉันแพ้เด็กส่งของกับช่างเรือเนี่ยนะ'],['ยายคำ','ตลาดโคมส้มยังอยู่ ขอบใจนะลูกๆ'],['ระบบ','จบเนื้อเรื่อง! เมืองนี้เป็นของคุณแล้ว ขับเล่นได้อิสระ']]}
+];
+const elder=npcRig(0xb56576,0x5b4636,0xd99a6c,0xd8d8d8,0);
+elder.g.position.set(11,0,175);elder.g.rotation.y=-Math.PI/2;
+const RACE_CP=[[0,60],[120,60],[120,-120],[-60,-120],[-60,60],[0,60],[0,172]];
+const VAN_PATH=[[182.8,182.8],[182.8,62.8],[297.2,62.8],[297.2,236]];
+function followPath(o,path,speed,dt){
+  const w=path[o.wp];if(!w)return true;
+  const dx=w[0]-o.v.x,dz=w[1]-o.v.z,d=Math.hypot(dx,dz);
+  const sp=d<14&&o.wp<path.length-1?speed*0.6:speed;
+  if(d<=sp*dt+0.2){o.v.x=w[0];o.v.z=w[1];o.wp++;return o.wp>=path.length;}
+  o.v.x+=dx/d*sp*dt;o.v.z+=dz/d*sp*dt;o.v.vx=dx/d*sp;o.v.vz=dz/d*sp;
+  let dh=Math.atan2(dx,dz)-o.v.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));o.v.h+=dh*Math.min(1,dt*8);
+  return false;
+}
+function startMission(){
+  const m=MISSIONS[mi];
+  if(m.hero!==cur){
+    if(driving)leaveVehicle(true);
+    setHero(m.hero,false);toast('สลับไปเล่นเป็น '+NAMES[cur]);
+  }
+  say(m.start,()=>{
+    mission={m,stage:0,t:0,warn:0};
+    if(mi===0)mission.t=150;
+    if(mi===1){
+      const v=addVehicle('sport',0x111318,-3,172,Math.PI,'racer');
+      race={v,wp:0,cp:0,count:3,go:false};
+    }
+    if(mi===2){mission.van={v:addVehicle('van',0x14141a,60,182.8,Math.PI/2,'van'),wp:0};}
+    if(mi===3){heat=3;evade=0;copTimer=0;}
+    if(mi===4&&!vehicles.some(v=>v.type==='boat'&&Math.hypot(v.x-16,v.z-310)<40))addVehicle('boat',0xff6b35,16,310,Math.PI/2,'parked');
+    if(mi===4){mission.press=addVehicle('boat',0xffffff,0,430,1.2,'van');}
+  });
+}
+function cleanupMission(){
+  if(race){removeVehicle(race.v);race=null;}
+  if(mission&&mission.van)removeVehicle(mission.van.v);
+  if(mission&&mission.press)removeVehicle(mission.press);
+  mission=null;missionLock=1;
+}
+function failMission(reason){
+  cleanupMission();
+  if(reason){toast('ภารกิจล้มเหลว: '+reason);tone(300,100,0.5,0.25,'sawtooth');}
+}
+function completeMission(){
+  const m=mission.m;cleanupMission();
+  money+=m.reward;mi++;saveGame();
+  tone(520,1040,0.5,0.25,'triangle');
+  say(m.end,()=>{toast('ภารกิจสำเร็จ! +฿'+m.reward);if(mi>=MISSIONS.length){showTime=20;hour=20.5;}saveGame();});
+}
+/* คืนค่า [ข้อความเป้าหมาย, x, z] */
+let objective=['',0,0];
+function updateMission(dt){
+  const m=MISSIONS[mi];
+  elder.g.visible=true;
+  if(!mission){
+    if(!m){objective=['จบเนื้อเรื่องแล้ว ขับเล่นได้อิสระ 🎉',null,null];return;}
+    objective=['ภารกิจ '+(mi+1)+'/5: '+m.title+' ('+NAMES[m.hero]+')',m.x,m.z];
+    const d=Math.hypot(P.x-m.x,P.z-m.z);
+    if(d>6)missionLock=0;
+    if(d<3.4&&!missionLock&&!job&&!riding&&starCount()===0)startMission();
+    return;
+  }
+  const dist=(x,z)=>Math.hypot(P.x-x,P.z-z);
+  if(mi===0){
+    mission.t-=dt;
+    objective=['ส่งกล่องให้ครูวิทย์ที่ชานเมือง • เหลือ '+Math.ceil(mission.t)+' วิ',-291,-30];
+    if(dist(-291,-30)<5)return completeMission();
+    if(mission.t<=0)failMission('ส่งของไม่ทันเวลา');
+  }else if(mi===1){
+    if(!race.go){
+      objective=['ขึ้นรถแล้วไปจุดสตาร์ท',0,172];
+      if(driving&&driving.type!=='boat'&&dist(0,172)<8){race.go=true;driving.x=3.2;driving.z=172;driving.h=Math.PI;driving.vx=driving.vz=0;camYaw=0;}
+      return;
+    }
+    if(race.count>0){
+      const before=Math.ceil(race.count);race.count-=dt;
+      objective=['เตรียมตัว... '+Math.max(1,Math.ceil(race.count)),0,60];
+      if(Math.ceil(race.count)<before){tone(race.count<=0?900:450,race.count<=0?900:450,0.25,0.25,'square');if(race.count<=0)toast('ออกตัว!');}
+      return;
+    }
+    const c=RACE_CP[race.cp];
+    objective=['แข่ง! จุดที่ '+(race.cp+1)+'/'+RACE_CP.length,c[0],c[1]];
+    if(driving&&dist(c[0],c[1])<10){race.cp++;tone(700,1100,0.15,0.2,'triangle');if(race.cp>=RACE_CP.length)return completeMission();}
+    if(followPath(race,RACE_CP,17,dt))failMission('เจ้าต้นเข้าเส้นชัยก่อน');
+  }else if(mi===2){
+    const o=mission.van,d=dist(o.v.x,o.v.z);
+    if(mission.stage===0){
+      objective=['หารถ แล้วเข้าไปใกล้รถตู้ดำ (กดขึ้นรถก่อน)',o.v.x,o.v.z];
+      if(driving&&d<30)mission.stage=1;
+      return;
+    }
+    const arrived=followPath(o,VAN_PATH,11,dt);
+    const bad=d>60?'ไกลไปแล้ว รีบตาม!':d<9?'ใกล้เกินไป ถอยออก!':'';
+    mission.warn=bad?mission.warn+dt:Math.max(0,mission.warn-dt*2);
+    objective=[bad||'ตามรถตู้ดำห่างๆ • ระยะ '+Math.round(d)+' ม.',o.v.x,o.v.z];
+    if(mission.warn>6)return failMission(d>30?'คลาดกับรถตู้':'คนขับรู้ตัวแล้ว');
+    if(arrived){if(d<70)completeMission();else failMission('คลาดกับรถตู้');}
+  }else if(mi===3){
+    objective=['หนีตำรวจให้ดาวหมด (หลบหลังตึกให้พ้นสายตา)',null,null];
+    if(starCount()===0)completeMission();
+  }else if(mi===4){
+    if(mission.stage===0){
+      objective=['ขึ้นเรือแล้วไปหาเรือนักข่าวสีขาว',driving&&driving.type==='boat'?0:driving?9:16,driving&&driving.type==='boat'?430:driving?272:308];
+      if(driving&&driving.type==='boat'&&dist(0,430)<11)completeMission();
+    }
+  }
+}
+
+/* ========== ฉากเปิดเรื่อง ========== */
+const INTRO=[
+  [0,-120,'เมืองนีออนโคสต์ ที่ซึ่งแสงไฟไม่เคยดับ และทะเลไม่เคยหลับ'],
+  [0,170,'ตลาดปลาโคมส้มของยายคำ เลี้ยงคนทั้งย่านมากว่าสี่สิบปี'],
+  [150,-60,'จนกระทั่ง "คุณสิงห์" แห่งบริษัทแก้วคราม อ้างว่าที่ดินผืนนี้เป็นของเขา'],
+  [330,250,'โฉนดตัวจริงหายไปอย่างลึกลับ มีคนเห็นเงาแถวท่าเรือ'],
+  [9,200,'เหลือเพียง ภู เด็กส่งของ กับ มะลิ ช่างเครื่องเรือ เพื่อนที่โตมาด้วยกันในตลาดนี้']
+];
+let slide=0,slideT=0;
+function startIntro(){
+  slide=0;slideT=0;
+  const list=INTRO.slice();
+  if(mi>0)list.push([9,170,mi<5?'ความเดิม: ผ่านไปแล้ว '+mi+' ภารกิจ ต่อไปคือ "'+MISSIONS[mi].title+'"':'ตลาดรอดแล้ว และทั้งสองกลายเป็นขวัญใจของเมือง']);
+  introList=list;setState('intro');showSlide();
+}
+let introList=INTRO;
+function showSlide(){
+  const s=introList[slide];slideT=0;
+  $('story').textContent=s[2];streamChunks(s[0],s[1],true);
+}
+function nextSlide(){slide++;if(slide>=introList.length)endIntro();else showSlide();}
+function endIntro(){
+  setState('play');camYaw=P.face+Math.PI;camPitch=0.28;streamChunks(P.x,P.z,true);
+  toast(mi===0?'เดินไปที่เสาแสงสีเหลืองเพื่อเริ่มภารกิจ':'ยินดีต้อนรับกลับ');
+}
+function updateIntro(dt){
+  const s=introList[slide];slideT+=dt;
+  const a=slide*1.4+slideT*0.12,high=slide>=introList.length-1?18:55;
+  camera.position.set(s[0]+Math.sin(a)*high,high*0.7,s[1]+Math.cos(a)*high);
+  camera.lookAt(s[0],3,s[1]);
+  if(slideT>6)nextSlide();
+}
+
+/* ========== บันทึกอัตโนมัติ ========== */
+function saveGame(){
+  let x=P.x,z=P.z;
+  if(driving||mission||starCount()>0){x=SPAWN.x;z=SPAWN.z;}
+  store.set('nc_save',{money,mi,cur,x,z,outfit,hour,found,stats,unlocked});
+}
+function loadGame(){
+  const s=store.get('nc_save',null);if(!s)return;
+  money=s.money;mi=s.mi;found=s.found||[];stats=Object.assign(freshStats(),s.stats);unlocked=s.unlocked||[];outfit=s.outfit||outfit;hour=s.hour||hour;
+  if(s.cur===1)cur=1;
+  if(walkable(s.x,s.z)){P.x=s.x;P.z=s.z;}
+  heroPos[1-cur]={x:P.x+0.4,z:P.z-2.2,face:0};
+}
+function newGame(){
+  riding=null;
+  if(driving)leaveVehicle(true);
+  clearPolice();cleanupMission();missionLock=0;
+  money=500;mi=0;found=[];stats=freshStats();unlocked=[];endJob(null);setWaypoint(null);called=null;showTime=0;outfit=[0,1];hour=16.2;cur=0;P.hp=100;
+  paint(0);paint(1);
+  P.x=SPAWN.x;P.z=SPAWN.z;P.face=Math.PI;heroPos[1]={x:SPAWN.x+0.2,z:SPAWN.z-2.2,face:0};
+  setHero(0,false);
+  vehicles.slice().forEach(removeVehicle);spawnParked();
+  peds.forEach(p=>scene.remove(p.rig.g));peds=[];
+  saveGame();
+}
+
+/* ========== อัปเดตรวมของโลก ========== */
+let engOsc=null,engGain,sirOsc,sirGain;
+function updateSounds(){
+  if(!AC)return;
+  if(!engOsc){
+    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=600;
+    engOsc=AC.createOscillator();engOsc.type='sawtooth';engGain=AC.createGain();engGain.gain.value=0;
+    engOsc.connect(f);f.connect(engGain);engGain.connect(master);engOsc.start();
+    sirOsc=AC.createOscillator();sirOsc.type='triangle';sirGain=AC.createGain();sirGain.gain.value=0;
+    sirOsc.connect(sirGain);sirGain.connect(master);sirOsc.start();
+  }
+  if(driving){
+    const s=vSpeed(driving),base={sedan:48,sport:70,bike:95,boat:40,van:42}[driving.type]||50;
+    engOsc.frequency.value=base+(s%11)*7+s*2.2;engGain.gain.value=0.07+Math.min(0.07,s/300);
+  }else engGain.gain.value=0;
+  let d=1e9;for(const v of vehicles)if(v.role==='police')d=Math.min(d,Math.hypot(v.x-P.x,v.z-P.z));
+  sirGain.gain.value=starCount()>0&&d<130?0.11*(1-d/140):0;
+  sirOsc.frequency.value=clockT%1<0.5?720:960;
+}
+const puffs=[];
+const puffMat=new THREE.SpriteMaterial({color:0x555560,transparent:true,opacity:0.55});
+let saveTimer=5,talkTarget=null,btnTimer=0;
+function updateWorld(dt){
+  updatePeds(dt);updateTraffic(dt);updatePolice(dt);
+  if(state!=='play')return;
+  vehiclePairs();
+  for(const v of vehicles){
+    if(v.role==='parked'){if(vSpeed(v)>0.4)drive(v,dt,0,0,true);else{v.vx=v.vz=0;if(v.type==='boat')v.y=-0.5+Math.sin(clockT*3+v.x)*0.06;}}
+    placeVeh(v);
+    if(v.hp<v.T.hp*0.35&&(v.smoke-=dt)<=0){v.smoke=0.18;const s=new THREE.Sprite(puffMat);s.position.set(v.x+Math.sin(v.h)*1.4,1.3,v.z+Math.cos(v.h)*1.4);scene.add(s);puffs.push({s,t:0});}
+  }
+  for(let i=puffs.length-1;i>=0;i--){const p=puffs[i];p.t+=dt;p.s.position.y+=dt*2;p.s.scale.setScalar(0.5+p.t);if(p.t>1.1){scene.remove(p.s);puffs.splice(i,1);}}
+  if(!driving&&!riding){pushFromVehicles();hero.position.set(P.x,P.y,P.z);heroPos[cur]={x:P.x,z:P.z,face:P.face};}
+  P.hp=Math.min(100,P.hp+dt*1.5);
+  if(P.hp<=0)return knockedOut('คุณหมดแรง ค่ารักษา',Math.min(money,100));
+  updateShops();
+  if(state!=='play')return;
+  updateMission(dt);
+  goalBeacon.visible=objective[1]!==null;
+  if(goalBeacon.visible)goalBeacon.position.set(objective[1],4.5,objective[2]);
+  updateExtras(dt);
+  updateSounds();
+  btnTimer-=dt;if(btnTimer<=0){btnTimer=0.15;updateButtons();}
+  saveTimer-=dt;if(saveTimer<=0){saveTimer=5;saveGame();}
+}
+function updateButtons(){
+  talkTarget=null;
+  if(!driving){
+    const o=heroPos[1-cur];
+    let bd=2.8;
+    for(const p of peds){const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd&&p.down<=0&&p.flee<=0){bd=d;talkTarget=p;}}
+    if(Math.hypot(o.x-P.x,o.z-P.z)<bd)talkTarget='partner';
+  }
+  $('bTalk').classList.toggle('hidden',!talkTarget);
+  $('bCar').textContent=driving?'ลงรถ':'ขึ้นรถ';
+  $('bCar').classList.toggle('off',!driving&&!nearestVehicle());
+  $('bBrake').classList.toggle('off',!driving);
+  if(riding){talkTarget=null;$('bTalk').classList.add('hidden');$('bCar').textContent='ลงรถ';$('bCar').classList.remove('off');}
+  else if(!driving&&mpFriendCar()){$('bCar').textContent='นั่งด้วย';$('bCar').classList.remove('off');}
+  $('bAttack').textContent=driving?'แตร':'ต่อย';
+  $('bJump').textContent=driving?'ไนโตร':'กระโดด';
+  $('bRadio').classList.toggle('hidden',!driving);
+  $('bJob').classList.toggle('hidden',!job&&(!driving||driving.type==='boat'||!!mission));
+  $('bJob').textContent=job?'เลิกงาน':'รับงาน';
+}
+function punchPeople(fx,fz){
+  const hit=(x,z)=>{const ox=x-P.x,oz=z-P.z,d=Math.hypot(ox,oz);return d<1.9&&(ox*fx+oz*fz)/(d||1)>0.4;};
+  for(const p of peds)if(p.down<=0&&hit(p.x,p.z)){knockPed(p,fx,fz);crime(starCount()?0.6:1,'punch');}
+  for(const o of officers)if(o.down<=0&&hit(o.x,o.z)){o.down=2.5;pow(o.x,2.2,o.z);crime(1.2,'cop');}
+}
+
+/* ========== ฉากประดับเมือง: ชิงช้าสวรรค์ ประภาคาร เมฆ นกนางนวล พลุ ========== */
+const lm=c=>new THREE.MeshLambertMaterial({color:c});
+const bm=(c,o)=>new THREE.MeshBasicMaterial(Object.assign({color:c},o||{}));
+const wheelBase=new THREE.Group();wheelBase.position.set(-250,21,292);scene.add(wheelBase);
+const wheelSpin=new THREE.Group();wheelBase.add(wheelSpin);
+const rimMat=bm(0xff4fa3);
+wheelSpin.add(new THREE.Mesh(new THREE.TorusGeometry(17,0.35,6,40),rimMat));
+for(let i=0;i<6;i++){const s=new THREE.Mesh(new THREE.BoxGeometry(34,0.22,0.22),bm(0x38e8ff));s.rotation.z=i*Math.PI/6;wheelSpin.add(s);}
+const cabins=[];
+for(let i=0;i<12;i++){const c=new THREE.Mesh(new THREE.BoxGeometry(2.4,2,2),lm([0xffd166,0x38e8ff,0xff7b54,0x8ee28e][i%4]));wheelBase.add(c);cabins.push(c);}
+for(const dx of[-9,9]){const leg=new THREE.Mesh(new THREE.BoxGeometry(1,23.5,1),lm(0xffffff));leg.position.set(-250+dx/2,10.5,294);leg.rotation.z=dx>0?0.4:-0.4;scene.add(leg);addCollider(-250+dx,294,1.2,1.2,5);}
+const tower=new THREE.Mesh(new THREE.CylinderGeometry(2,3.2,24,10),lm(0xffffff));tower.position.set(-468,12,290);scene.add(tower);
+for(const y of[7,16]){const band=new THREE.Mesh(new THREE.CylinderGeometry(3.05-y*0.05,3.15-y*0.05,3,10),lm(0xe8473f));band.position.set(-468,y,290);scene.add(band);}
+const lampTop=new THREE.Mesh(new THREE.SphereGeometry(2,10,8),bm(0xfff3b0));lampTop.position.set(-468,25,290);scene.add(lampTop);
+addCollider(-468,290,5.5,5.5,24);
+const beamPivot=new THREE.Group();beamPivot.position.set(-468,25,290);scene.add(beamPivot);
+const beamMat=bm(0xfff3b0,{transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+const beam=new THREE.Mesh(new THREE.BoxGeometry(60,1.6,2.4),beamMat);beam.position.x=30;beamPivot.add(beam);
+
+const cloudMat=bm(0xffffff,{transparent:true,opacity:0.85,fog:false});
+const clouds=[];
+{const r=rng(88);
+ for(let i=0;i<14;i++){
+  const g=new THREE.Group();
+  for(let k=0;k<3;k++){const m=new THREE.Mesh(new THREE.BoxGeometry(18+r()*22,5+r()*4,10+r()*12),cloudMat);m.position.set(k*13-13+r()*6,r()*4,r()*8);g.add(m);}
+  scene.add(g);clouds.push({g,x:r()*800-400,z:r()*800-400,y:105+r()*40});
+ }}
+const gullGeo=triGeo([[[0,0,0.35],[-1.3,0.35,-0.2],[0,0,-0.25],0xffffff],[[0,0,0.35],[0,0,-0.25],[1.3,0.35,-0.2],0xffffff]]);
+const gulls=[];
+for(let i=0;i<9;i++){const m=new THREE.Mesh(gullGeo,palmMat);scene.add(m);gulls.push({m,cx:-260+i*62,r:12+i%3*7,s:0.25+(i%4)*0.08,y:13+i%5*3});}
+
+const fireworks=[];let showTime=0,fwTimer=0,flash=0,boltTimer=12;
+function firework(x,y,z){
+  const n=60,pos=new Float32Array(n*3),vel=[];
+  for(let i=0;i<n;i++){const a=Math.random()*6.283,e=Math.acos(2*Math.random()-1),s=9+Math.random()*5;
+    vel.push(Math.sin(e)*Math.cos(a)*s,Math.cos(e)*s,Math.sin(e)*Math.sin(a)*s);pos.set([x,y,z],i*3);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.PointsMaterial({color:pick([0xff4fa3,0x38e8ff,0xffd166,0x8eff8e,0xffffff]),size:0.8,transparent:true,fog:false});
+  const pts=new THREE.Points(geo,mat);pts.frustumCulled=false;scene.add(pts);
+  fireworks.push({pts,geo,mat,pos,vel,t:0});noiseHit(600,0.7,0.3);
+}
+const headMat=new THREE.MeshBasicMaterial({map:poolTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+function addHeadlight(mesh,type){
+  if(type==='boat')return;
+  const m=new THREE.Mesh(poolGeo,headMat);m.position.set(0,0.12,7);m.scale.set(type==='bike'?0.45:0.7,1,0.95);mesh.add(m);
+}
+function updateScenery(dt){
+  wheelSpin.rotation.z=clockT*0.12;
+  cabins.forEach((c,i)=>{const a=clockT*0.12+i*Math.PI/6;c.position.set(Math.cos(a)*17,Math.sin(a)*17-1.3,0);});
+  rimMat.color.setHex(nightAmt>0.5&&clockT%1<0.5?0x38e8ff:0xff4fa3);
+  beamPivot.rotation.y=clockT*0.8;beamMat.opacity=nightAmt*0.28;
+  const shade=lerp(1,0.28,nightAmt)*(1-rainAmt*0.45);cloudMat.color.setRGB(shade,shade,shade*1.08);
+  for(const c of clouds){
+    c.x+=dt*1.6;
+    let ox=c.x-camera.position.x;if(ox>420)c.x-=840;else if(ox<-420)c.x+=840;
+    let oz=c.z-camera.position.z;if(oz>420)c.z-=840;else if(oz<-420)c.z+=840;
+    c.g.position.set(c.x,c.y,c.z);
+  }
+  for(const g of gulls){
+    const a=clockT*g.s;g.m.position.set(g.cx+Math.cos(a)*g.r,g.y+Math.sin(a*3),292+Math.sin(a)*g.r);
+    g.m.rotation.y=-a;g.m.scale.set(1,1+Math.sin(clockT*7+g.r)*0.9,1);g.m.visible=nightAmt<0.7&&rainAmt<0.4;
+  }
+  headMat.opacity=Math.max(nightAmt,rainAmt*0.5)*0.55;
+  if(rainAmt>0.6){boltTimer-=dt;if(boltTimer<=0){boltTimer=9+Math.random()*16;flash=0.22;setTimeout(()=>{noiseHit(260,1.8,0.7);},600);}}
+  if(flash>0){flash-=dt;hemi.intensity+=1.4*(flash>0.12||flash<0.06?1:0.2);}
+  if(showTime>0){showTime-=dt;fwTimer-=dt;if(fwTimer<=0){fwTimer=0.55;firework(P.x+(Math.random()-0.5)*60,24+Math.random()*18,P.z-35-Math.random()*25);}}
+  for(let i=fireworks.length-1;i>=0;i--){
+    const f=fireworks[i];f.t+=dt;
+    for(let k=0;k<f.vel.length;k+=3){f.vel[k+1]-=7*dt;f.pos[k]+=f.vel[k]*dt;f.pos[k+1]+=f.vel[k+1]*dt;f.pos[k+2]+=f.vel[k+2]*dt;}
+    f.geo.attributes.position.needsUpdate=true;f.mat.opacity=clamp(1.6-f.t,0,1);
+    if(f.t>1.6){scene.remove(f.pts);f.geo.dispose&&f.geo.dispose();f.mat.dispose&&f.mat.dispose();fireworks.splice(i,1);}
+  }
+}
+
+/* ========== ร้านก๋วยเตี๋ยวและซุ้มร้านค้า ========== */
+const SHOP_FOOD={x:-9.2,z:160};
+function booth(x,z,color){
+  const m=new THREE.Mesh(boxesGeo([[1.2,1,3.4,0,0.5,0,0x8a5f3b],[1.3,0.1,3.5,0,1.05,0,0xffffff],[0.12,2.6,0.12,-0.5,1.3,-1.6,0xdddddd],[0.12,2.6,0.12,-0.5,1.3,1.6,0xdddddd],
+    [2,0.18,4,0,2.7,0,color],[0.5,0.3,0.5,0,1.25,0.8,0x555a66],[0.3,0.2,0.3,0,1.2,-0.8,0xff5d5d]]),vcMat);
+  m.position.set(x,0,z);scene.add(m);addCollider(x,z,1.3,3.4,1.1);
+}
+booth(-11.6,160,0xffa23a);booth(-11.6,216,0xff4fa3);booth(-11.4,132,0x35c46a);
+beacon(0xff9a3a).position.set(SHOP_FOOD.x,4.5,SHOP_FOOD.z);
+
+/* ========== ของสะสม: เปลือกหอยนีออน 20 ชิ้น ========== */
+const SHELL_POS=[[69,150],[-111,90],[189,-150],[-51,-270],[309,-30],[-351,-90],[-411,150],[129,-390],[-231,-330],[369,-330],
+  [-420,276],[-200,292],[-90,262],[120,290],[200,270],[270,386],[390,386],[450,386],[-150,360],[180,400]];
+const shellMat=bm(0x7ffff0);
+const shells=SHELL_POS.map(p=>{const m=new THREE.Mesh(new THREE.SphereGeometry(0.5,4,2),shellMat);m.position.set(p[0],1.2,p[1]);scene.add(m);return m;});
+let found=[];
+function updateShells(){
+  for(let i=0;i<shells.length;i++){
+    const m=shells[i],d=Math.hypot(P.x-SHELL_POS[i][0],P.z-SHELL_POS[i][1]);
+    m.visible=found.indexOf(i)<0&&d<140;
+    if(!m.visible)continue;
+    m.rotation.y=clockT*2;m.position.y=1.2+Math.sin(clockT*3+i)*0.2;
+    if(d<2.4){
+      found.push(i);money+=100;tone(800,1600,0.35,0.25,'triangle');toast('🐚 เปลือกหอยนีออน '+found.length+'/20 (+฿100)');
+      if(found.length===20){money+=5000;showTime=15;toast('สะสมครบ 20! โบนัส ฿5000 🎆');}
+      saveGame();
+    }
+  }
+}
+
+/* ========== สถิติและความสำเร็จ ========== */
+const freshStats=()=>({walk:0,drive:0,top:0,jobs:0,busted:0,talk:0});
+let stats=freshStats(),unlocked=[];
+const ACH=[
+  ['ก้าวแรก','เดินครบ 500 เมตร',()=>stats.walk>=500],
+  ['นักซิ่ง','ทำความเร็ว 120 กม./ชม.',()=>stats.top*3.6>=120],
+  ['ขับทั่วเมือง','ขับรวม 5 กิโลเมตร',()=>stats.drive>=5000],
+  ['ขวัญใจชาวเมือง','คุยกับผู้คน 10 ครั้ง',()=>stats.talk>=10],
+  ['คนขับมืออาชีพ','จบงานรับส่ง 5 งาน',()=>stats.jobs>=5],
+  ['นักเก็บหอย','เก็บเปลือกหอยครบ 20',()=>found.length>=20],
+  ['ฮีโร่ตลาดโคมส้ม','จบเนื้อเรื่อง',()=>mi>=5],
+  ['เศรษฐีชายหาด','มีเงิน ฿10,000',()=>money>=10000]
+];
+let achTimer=1;
+function updateStats(dt){
+  const sp=Math.hypot(P.vx,P.vz);
+  if(driving){stats.drive+=sp*dt;stats.top=Math.max(stats.top,sp);}else stats.walk+=sp*dt;
+  achTimer-=dt;if(achTimer>0)return;achTimer=1;
+  for(let i=0;i<ACH.length;i++)if(unlocked.indexOf(i)<0&&ACH[i][2]()){
+    unlocked.push(i);money+=200;toast('🏆 ปลดล็อก: '+ACH[i][0]+' (+฿200)');tone(660,1320,0.5,0.2,'square');break;
+  }
+}
+function showStats(){
+  const lines=['ภารกิจเนื้อเรื่อง '+Math.min(mi,5)+'/5   •   เปลือกหอย '+found.length+'/20',
+    'เดิน '+(stats.walk/1000).toFixed(2)+' กม.   •   ขับ '+(stats.drive/1000).toFixed(2)+' กม.',
+    'ความเร็วสูงสุด '+Math.round(stats.top*3.6)+' กม./ชม.',
+    'งานรับส่ง '+stats.jobs+'   •   ถูกจับ/หมดแรง '+stats.busted+'   •   คุย '+stats.talk,''];
+  ACH.forEach((a,i)=>lines.push((unlocked.indexOf(i)>=0?'🏆 ':'🔒 ')+a[0]+' — '+a[1]));
+  openInfo('สถิติและความสำเร็จ',lines.join('\n'));
+}
+const HELP=['จอยซ้าย: เดิน/วิ่ง • ตอนขับ ขึ้น=เร่ง ลง=ถอย ซ้ายขวา=เลี้ยว','ลากครึ่งจอขวา: หมุนกล้อง • 🎥: เปลี่ยนมุมกล้อง',
+  'ตอนขับ: ค้าง "ไนโตร" เพื่อเร่งพิเศษ • "เบรก" ค้างขณะเลี้ยวเพื่อดริฟต์','แตะมินิแมป: เปิดแผนที่ใหญ่ แตะเพื่อปักหมุด',
+  'เสาเหลือง = ภารกิจ • เขียว = ซ่อมรถ ฿100 • ชมพู = เสื้อผ้า ฿150 • ส้ม = ก๋วยเตี๋ยว ฿40',
+  'ปุ่ม "รับงาน" ตอนขับรถ: รับผู้โดยสารหาเงิน','ตำรวจตาม: หลบให้พ้นสายตาประมาณ 7 วินาทีต่อหนึ่งดาว','คอมพิวเตอร์: WASD, Space, Shift, E ขึ้นรถ, T คุย, Q สลับตัว, M แผนที่, C กล้อง'];
+let infoFrom='pause';
+function openInfo(title,text){
+  infoFrom=state==='menu'?'menu':'pause';
+  $('iTitle').textContent=title;$('iText').textContent=text;setState('info');
+}
+
+/* ========== งานรับส่งผู้โดยสาร ========== */
+let job=null;
+function roadsidePoint(minD,maxD){
+  for(let t=0;t<40;t++){
+    const a=Math.random()*6.283,d=minD+Math.random()*(maxD-minD);
+    const i=Math.floor((P.x+Math.cos(a)*d)/CELL),j=Math.floor((P.z+Math.sin(a)*d)/CELL);
+    if(i*CELL<XMIN||i*CELL>=XMAX||j*CELL<ZMIN||j*CELL>=ZROAD)continue;
+    const x=i*CELL+9.2,z=j*CELL+24+Math.random()*14;
+    if(Math.hypot(x-P.x,z-P.z)>minD*0.6)return[x,z];
+  }
+  return[9.2,150];
+}
+function endJob(msg){
+  if(!job)return;
+  if(job.rig)scene.remove(job.rig.g);
+  job=null;if(msg)toast(msg);
+}
+function toggleJob(){
+  if(state!=='play')return;
+  if(job)return endJob('ยกเลิกงานแล้ว');
+  if(!driving||driving.type==='boat')return toast('ต้องอยู่บนรถก่อน');
+  if(mission)return toast('ทำภารกิจอยู่');
+  const p=roadsidePoint(50,120);
+  job={stage:0,x:p[0],z:p[1],rig:npcRig(pick(SHIRTS),pick(PANTSC),pick(SKINS),pick(HAIRS),0),away:0,pay:0,hp:driving.hp};
+  job.rig.g.position.set(p[0],0,p[1]);job.rig.g.rotation.y=-Math.PI/2;
+  job.rig.arms[0].rotation.z=-2.6;
+  toast('มีผู้โดยสารเรียก! ไปรับที่หมุดเหลือง');
+}
+function updateJob(dt){
+  if(!job)return;
+  if(!driving){job.away+=dt;if(job.away>25)return endJob('ผู้โดยสารรอไม่ไหว ยกเลิกงาน');}else job.away=0;
+  const d=Math.hypot(P.x-job.x,P.z-job.z);
+  objective=[job.stage===0?'รับผู้โดยสาร (จอดข้างๆ)':'ส่งผู้โดยสาร • ค่าโดยสาร ฿'+job.pay,job.x,job.z];
+  if(driving&&driving.type!=='boat'&&d<8&&vSpeed(driving)<2.5){
+    if(job.stage===0){
+      scene.remove(job.rig.g);job.rig=null;job.stage=1;
+      const p=roadsidePoint(150,320);job.pay=60+Math.round(Math.hypot(p[0]-job.x,p[1]-job.z)*0.6);
+      job.x=p[0];job.z=p[1];job.hp=driving.hp;tone(500,900,0.2,0.2,'triangle');toast('"ไปเลยครับ ฝากด้วย!"');
+    }else{
+      const tip=driving.hp>=job.hp?100:0;money+=job.pay+tip;stats.jobs++;
+      tone(600,1200,0.4,0.25,'triangle');
+      endJob('ส่งถึงแล้ว +฿'+job.pay+(tip?' และทิปขับนิ่ม ฿'+tip:''));saveGame();
+    }
+  }
+}
+
+/* ========== วิทยุในรถ (ทำนองสังเคราะห์ต้นฉบับ) ========== */
+const STATIONS=[
+  {n:'ปิดวิทยุ'},
+  {n:'คลื่นทะเล FM',bpm:84,root:196,scale:[0,2,4,7,9,12,14],wave:'sine',bass:'triangle',seed:21},
+  {n:'นีออนไนท์ 99',bpm:112,root:220,scale:[0,3,5,7,10,12,15],wave:'square',bass:'sawtooth',seed:77},
+  {n:'ตลาดเช้าเรดิโอ',bpm:132,root:262,scale:[0,2,4,7,9,12,16],wave:'triangle',bass:'square',seed:5}
+];
+let station=settings.radio===undefined?1:settings.radio,radioGain=null,noteT=0,noteI=0,melody=[],melodyFor=-1;
+function radioNote(f,when,dur,vol,type){
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(vol,when);g.gain.exponentialRampToValueAtTime(0.001,when+dur);
+  o.connect(g);g.connect(radioGain);o.start(when);o.stop(when+dur);
+}
+function updateRadio(){
+  if(!AC)return;
+  if(!radioGain){radioGain=AC.createGain();radioGain.connect(master);}
+  const on=driving&&station>0&&settings.vol>0;
+  radioGain.gain.value=on?0.5:0;
+  if(!on){noteT=0;return;}
+  const s=STATIONS[station];
+  if(melodyFor!==station){melodyFor=station;const r=rng(s.seed);melody=[];for(let i=0;i<64;i++)melody.push(r()<0.45?-1:(r()*s.scale.length)|0);}
+  if(noteT<AC.currentTime)noteT=AC.currentTime+0.05;
+  const step=60/s.bpm/2,semi=n=>Math.pow(2,n/12);
+  while(noteT<AC.currentTime+0.25){
+    const i=noteI%64,chord=[0,5,7,3][Math.floor(i/16)];
+    if(melody[i]>=0)radioNote(s.root*semi(s.scale[melody[i]]+(chord===5?5:0)),noteT,step*1.6,s.wave==='square'?0.05:0.14,s.wave);
+    if(i%4===0)radioNote(s.root/4*semi(chord),noteT,step*3,s.bass==='sawtooth'||s.bass==='square'?0.09:0.22,s.bass);
+    if(i%4===2)radioNote(s.root*4,noteT,0.025,0.025,'square');
+    if(i%8===0)radioNote(70,noteT,0.12,0.3,'sine');
+    noteT+=step;noteI++;
+  }
+}
+function nextStation(){
+  if(state!=='play')return;
+  station=(station+1)%STATIONS.length;settings.radio=station;store.set('nc_settings',settings);melodyFor=-1;
+  toast('📻 '+STATIONS[station].n);
+}
+
+/* ========== มุมกล้อง ========== */
+let camMode=0;
+function nextCam(){
+  if(state!=='play')return;
+  camMode=(camMode+1)%3;if(camMode===2)camPitch=0.05;else camPitch=0.28;
+  toast('🎥 '+['มุมปกติ','มุมไกล','มุมมองสายตา'][camMode]);
+}
+
+/* ========== แผนที่ใหญ่และหมุด ========== */
+let waypoint=null,mapView={s:1,ox:0,oy:0};
+const wpBeacon=beacon(0xb58cff);wpBeacon.visible=false;
+function setWaypoint(p){waypoint=p;wpBeacon.visible=!!p;if(p)wpBeacon.position.set(p[0],4.5,p[1]);}
+function openMap(){
+  if(state!=='play')return;
+  setState('map');drawBigMap();
+}
+function drawBigMap(){
+  const c=$('bigmap'),w=window.innerWidth,h=window.innerHeight;c.width=w;c.height=h;
+  const g=c.getContext('2d'),W=mapImg.width,H=mapImg.height;
+  const s=Math.min((w-16)/W,(h-70)/H),ox=(w-W*s)/2,oy=50+(h-60-H*s)/2;
+  mapView={s,ox,oy};
+  g.fillStyle='#0b1026';g.fillRect(0,0,w,h);g.drawImage(mapImg,ox,oy,W*s,H*s);
+  const dot=(x,z,col,r,label)=>{
+    const px=ox+(x-MX0)*s,py=oy+(z-MZ0)*s;
+    g.fillStyle=col;g.strokeStyle='#000';g.lineWidth=1.5;g.beginPath();g.arc(px,py,r,0,6.283);g.fill();g.stroke();
+    if(label){g.font='bold 11px system-ui';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=3;g.textAlign='center';g.strokeText(label,px,py-r-3);g.fillText(label,px,py-r-3);}
+  };
+  dot(0,-120,'#0000',0.1,'ย่านตึกสูง');dot(-340,-60,'#0000',0.1,'ชานเมือง');dot(360,150,'#0000',0.1,'ท่าเรือ');dot(80,285,'#0000',0.1,'ชายหาด');
+  dot(SHOP_FIX.x,SHOP_FIX.z,'#35ff8a',5);dot(SHOP_WEAR.x,SHOP_WEAR.z,'#ff4fa3',5);dot(SHOP_FOOD.x,SHOP_FOOD.z,'#ff9a3a',5);
+  dot(-250,292,'#38e8ff',4,'ชิงช้าสวรรค์');dot(-468,290,'#fff3b0',4,'ประภาคาร');
+  for(const v of vehicles)if(v.role==='parked')dot(v.x,v.z,'#ffffff',3);
+  if(objective[1]!==null)dot(objective[1],objective[2],'#ffd166',7,'เป้าหมาย');
+  if(waypoint)dot(waypoint[0],waypoint[1],'#b58cff',7,'หมุด');
+  dot(heroPos[1-cur].x,heroPos[1-cur].z,'#38e8ff',5,NAMES[1-cur]);
+  for(const r of remotes.values())if(r.has)dot(r.x,r.z,'#8cff3a',6,r.name);
+  dot(P.x,P.z,'#ff2e63',7,NAMES[cur]);
+}
+$('bigmap').addEventListener('pointerdown',e=>{
+  const x=(e.clientX-mapView.ox)/mapView.s+MX0,z=(e.clientY-mapView.oy)/mapView.s+MZ0;
+  if(x<XMIN-20||x>XMAX+20||z<ZMIN-20||z>400)return;
+  if(waypoint&&Math.hypot(waypoint[0]-x,waypoint[1]-z)<20/mapView.s)setWaypoint(null);else setWaypoint([x,z]);
+  drawBigMap();
+});
+window.addEventListener('resize',()=>{if(state==='map')drawBigMap();});
+
+/* ========== เรียกรถส่วนตัว ========== */
+let called=null;
+function callVehicle(type){
+  if(riding)return toast('ลงรถก่อน');
+  if(driving)return toast('ลงรถก่อน');
+  if(mission)return toast('ระหว่างภารกิจเรียกรถไม่ได้');
+  if(starCount()>0)return toast('โดนตำรวจตามอยู่');
+  if(money<50)return toast('เงินไม่พอ (฿50)');
+  const rx=clamp(Math.round(P.x/CELL)*CELL,XMIN,XMAX),rz=clamp(Math.round(P.z/CELL)*CELL,ZMIN,ZROAD);
+  let x,z,h;
+  if(Math.abs(P.x-rx)<Math.abs(P.z-rz)){x=rx+(P.x>rx?5.6:-5.6);z=clamp(P.z,ZMIN,ZROAD);h=P.x>rx?Math.PI:0;}
+  else{x=clamp(P.x,XMIN,XMAX);z=rz+(P.z>rz?5.6:-5.6);h=P.z>rz?Math.PI/2:-Math.PI/2;}
+  money-=50;
+  if(called&&vehicles.indexOf(called)>=0)removeVehicle(called);
+  called=addVehicle(type,0xffd166,x,z,h,'parked');called.home=null;called.keep=true;
+  setState('play');toast('รถมาจอดริมถนนใกล้คุณแล้ว -฿50');
+}
+/* เก็บกวาดรถที่ทิ้งไว้ และคืนรถประจำจุดกลับที่เดิม */
+let tidyTimer=2;
+function tidyVehicles(dt){
+  tidyTimer-=dt;if(tidyTimer>0)return;tidyTimer=2;
+  for(const v of vehicles.slice()){
+    if(v.role!=='parked'||v.keep)continue;
+    const d=Math.hypot(v.x-P.x,v.z-P.z);
+    if(!v.home){if(d>160)removeVehicle(v);continue;}
+    const moved=Math.hypot(v.x-v.home.x,v.z-v.home.z);
+    if(d>160&&Math.hypot(v.home.x-P.x,v.home.z-P.z)>120&&(moved>25||v.hp<v.T.hp*0.5)){
+      v.x=v.home.x;v.z=v.home.z;v.h=v.home.h;v.hp=v.T.hp;v.vx=v.vz=0;
+    }
+  }
+}
+let nitro=1,visTimer=0;
+function updateExtras(dt){
+  updateShells();updateStats(dt);updateJob(dt);updateRadio();tidyVehicles(dt);
+  if(waypoint){
+    if(Math.hypot(P.x-waypoint[0],P.z-waypoint[1])<9){setWaypoint(null);toast('ถึงหมุดแล้ว');}
+  }
+  for(const v of vehicles)v.mesh.visible=!(camMode===2&&v===driving&&v.type!=='bike'&&v.type!=='boat');
+  hero.visible=camMode!==2&&(!driving||driving.type==='bike'||driving.type==='boat');
+  blob.visible=!driving&&camMode!==2;
+  if(riding){hero.visible=camMode!==2&&mpOpenRide();blob.visible=false;}
+}
+
+/* ========== เมนูและการตั้งค่า ========== */
+let state='menu',settingsFrom='menu';
+function setState(s){
+  state=s;
+  $('menu').classList.toggle('hidden',s!=='menu');
+  $('pause').classList.toggle('hidden',s!=='pause');
+  $('settings').classList.toggle('hidden',s!=='settings');
+  $('hud').classList.toggle('hidden',s!=='play');
+  $('dlg').classList.toggle('hidden',s!=='dialog');
+  $('mapScreen').classList.toggle('hidden',s!=='map');
+  $('info').classList.toggle('hidden',s!=='info');
+  $('intro').classList.toggle('hidden',s!=='intro');
+  $('mp').classList.toggle('hidden',s!=='mp');
+  $('chatBox').classList.add('hidden');
+  input.mx=input.my=0;input.jump=input.attack=input.brake=input.nitro=false;joyId=lookId=null;
+  knob.style.transform='';joy.style.left='';joy.style.bottom='';
+  for(const k in keys)keys[k]=false;
+  if(s!=='play'&&engOsc){engGain.gain.value=0;sirGain.gain.value=0;}
+  $('controls').classList.toggle('hidden',s!=='play');
+  if(AC){if(s==='play'||s==='dialog'||s==='intro')AC.resume();else AC.suspend();}
+}
+function applySettings(){
+  curPR=Math.min(window.devicePixelRatio||1,QUALITY[settings.q].pr);
+  resize();
+  if(master)master.gain.value=settings.vol;
+  document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',+b.dataset.q===settings.q));
+  document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('sel',+b.dataset.v===settings.vol));
+  $('fps').classList.toggle('hidden',!settings.fps);
+  $('bFps').classList.toggle('sel',settings.fps);
+  store.set('nc_settings',settings);
+}
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{settings.q=+b.dataset.q;applySettings();streamChunks(P.x,P.z,true);});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{settings.vol=+b.dataset.v;applySettings();});
+$('bFps').onclick=()=>{settings.fps=!settings.fps;applySettings();};
+$('bTime').onclick=()=>{hour=(hour+6)%24;updateSky(0);};
+$('bRain').onclick=()=>{raining=!raining;rainAmt=raining?1:0;weatherTimer=90;updateSky(0);};
+$('bFull').onclick=()=>{
+  const el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!f)return;
+  try{const r=f.call(el);if(r&&r.then)r.then(()=>{if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});}).catch(()=>{});}catch(e){}
+};
+$('bStart').onclick=()=>{initAudio();camMode=0;startIntro();};
+$('bNew').onclick=()=>{
+  const b=$('bNew');
+  if(store.get('nc_save',null)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='กดอีกครั้งเพื่อลบเซฟ';return;}
+  delete b.dataset.sure;b.textContent='เริ่มใหม่ทั้งหมด';initAudio();newGame();startIntro();
+};
+$('bNext').onclick=nextSlide;
+$('map').addEventListener('pointerdown',e=>{e.preventDefault();openMap();});
+$('bMapClose').onclick=()=>setState('play');
+$('bStats').onclick=showStats;
+$('bHelp').onclick=()=>openInfo('วิธีเล่น',HELP.join('\n\n'));
+$('bHelp2').onclick=$('bHelp').onclick;
+$('bInfoBack').onclick=()=>setState(infoFrom);
+$('bQuit').onclick=()=>{if(mission)failMission(null);endJob(null);setState('play');toast('ยกเลิกแล้ว กลับไปที่เสาเหลืองเพื่อเริ่มใหม่');};
+$('bMain').onclick=()=>{saveGame();$('bStart').textContent='เล่นต่อ';setState('menu');};
+for(const b of document.querySelectorAll('[data-call]'))b.onclick=()=>callVehicle(b.dataset.call);
+$('bSkip').onclick=endIntro;
+$('pauseBtn').onclick=()=>setState('pause');
+$('bResume').onclick=()=>{initAudio();setState('play');};
+$('bSettings').onclick=()=>{settingsFrom='menu';setState('settings');};
+$('bSettings2').onclick=()=>{settingsFrom='pause';setState('settings');};
+$('bBack').onclick=()=>setState(settingsFrom);
+$('bHome').onclick=()=>{riding=null;if(driving)leaveVehicle(true);if(mission)failMission(null);clearPolice();P.x=SPAWN.x;P.z=SPAWN.z;P.y=0;P.vx=P.vz=P.vy=0;P.face=Math.PI;camYaw=0;streamChunks(P.x,P.z,true);setState('play');};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(state==='play'){saveGame();setState('pause');}}});
+
+/* ========== ลูปหลัก + ปรับความละเอียดอัตโนมัติ ========== */
+let last=performance.now(),clockT=0,frames=0,fpsTime=0;
+function adapt(raw){
+  frames++;fpsTime+=raw;
+  if(fpsTime<2)return;
+  const fps=frames/fpsTime;frames=0;fpsTime=0;
+  const maxPR=Math.min(window.devicePixelRatio||1,QUALITY[settings.q].pr);
+  let pr=curPR;
+  if(fps<32)pr=Math.max(0.6,curPR-0.15);else if(fps>52)pr=Math.min(maxPR,curPR+0.1);
+  if(Math.abs(pr-curPR)>0.01){curPR=pr;resize();}
+  $('fps').textContent=Math.round(fps)+' FPS • ความละเอียด x'+curPR.toFixed(2)+' • draw '+renderer.info.render.calls;
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  const raw=Math.max(0,(now-last)/1000);last=now;
+  const dt=Math.min(raw,0.05);
+  if(state==='play'){
+    clockT+=dt;
+    if(riding)mpRide(dt);else if(driving)updateDriving(dt);else updatePlayer(dt);
+    updateTargets(dt);updateWorld(dt);updateCamera(dt);updateSky(dt);updateScenery(dt);updateHUD(dt);
+    if(raw<0.5)adapt(raw);
+  }else if(state==='intro'){
+    clockT+=dt;updateIntro(dt);updateSky(dt*0.2);updateScenery(dt);
+  }else if(state==='menu'){
+    clockT+=dt;camYaw+=dt*0.08;updateCamera(dt);updateSky(dt*0.3);updateScenery(dt);
+  }
+  mpTick(dt);
+  streamTimer-=dt;
+  if(streamTimer<=0){streamTimer=0.15;const f=state==='intro'?introList[slide]:null;streamChunks(f?f[0]:P.x,f?f[1]:P.z,false);}
+  cullChunks();
+  renderer.render(scene,camera);
+}
+/* ========== เล่นหลายคน (PeerJS: เครื่องเจ้าของห้องเป็นตัวกลาง) ========== */
+const MP_PREFIX='neoncoast-th1-',MP_MAX=4,MP_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const remotes=new Map(),conns=new Map();
+let peer=null,isHost=false,roomCode='',hostConn=null,riding=null,mpFrom='menu',sendT=0,joinTimer=0,myName='';
+const CHATS=['สวัสดี 👋','ตามมา! 🚗','รอด้วย ✋','ขึ้นรถเลย','ตำรวจมา! 🚓','เก่งมาก 👍','555 😂'];
+const mpStatus=t=>{$('mpStatus').textContent=t;};
+const cleanName=n=>String(n||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12)||'เพื่อน';
+const num=(v,a,b)=>typeof v==='number'&&isFinite(v)?clamp(v,a,b):0;
+
+function mpUI(){
+  const on=!!roomCode;
+  $('mpJoin').classList.toggle('hidden',on);$('mpRoom').classList.toggle('hidden',!on);
+  $('mpCode').textContent=roomCode;
+  const names=[...remotes.values()].map(r=>r.name);
+  $('mpList').textContent=names.length?'เพื่อนในห้อง: '+names.join(', '):'ยังไม่มีเพื่อนเข้ามา ส่งรหัสนี้ให้เพื่อนได้เลย';
+  $('bChat').classList.toggle('hidden',!on);
+}
+function feed(text){
+  const d=document.createElement('div');d.textContent=text;$('feed').appendChild(d);
+  setTimeout(()=>{if(d.remove)d.remove();},5000);
+}
+function mpReset(msg){
+  clearTimeout(joinTimer);
+  const p=peer;peer=null;hostConn=null;isHost=false;roomCode='';conns.clear();
+  for(const id of [...remotes.keys()])dropRemote(id,true);
+  if(p)try{p.destroy();}catch(e){}
+  mpUI();if(msg!==undefined)mpStatus(msg);
+}
+function mpPrepare(){
+  if(!window.Peer){mpStatus('โหลดระบบออนไลน์ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วรีเฟรช');return false;}
+  myName=cleanName($('mpName').value||'ผู้เล่น');store.set('nc_name',myName);
+  return true;
+}
+function hostRoom(){
+  if(!mpPrepare())return;
+  mpReset('กำลังสร้างห้อง…');
+  let code='';for(let i=0;i<5;i++)code+=MP_ABC[(Math.random()*MP_ABC.length)|0];
+  const p=peer=new window.Peer(MP_PREFIX+code);isHost=true;
+  joinTimer=setTimeout(()=>{if(peer===p&&!roomCode)mpReset('ต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ลองใหม่อีกครั้ง');},15000);
+  p.on('open',()=>{if(peer!==p)return;clearTimeout(joinTimer);roomCode=code;mpUI();mpStatus('สร้างห้องแล้ว');});
+  p.on('connection',c=>{
+    if(peer!==p)return;
+    c.on('open',()=>{
+      if(conns.size>=MP_MAX-1){c.send({t:'full'});setTimeout(()=>c.close(),500);return;}
+      conns.set(c.peer,c);
+    });
+    c.on('data',m=>{
+      if(!conns.has(c.peer)||!m||typeof m!=='object')return;
+      if(m.t!=='s'&&m.t!=='c')return;
+      const out=Object.assign({},m,{id:c.peer});
+      onMsg(out);
+      for(const [id,o] of conns)if(id!==c.peer&&o.open)o.send(out);
+    });
+    const gone=()=>{
+      if(!conns.delete(c.peer))return;
+      dropRemote(c.peer);for(const o of conns.values())if(o.open)o.send({t:'bye',id:c.peer});
+    };
+    c.on('close',gone);c.on('error',gone);
+  });
+  p.on('disconnected',()=>{if(peer===p&&!p.destroyed)try{p.reconnect();}catch(e){}});
+  p.on('error',e=>{
+    if(peer!==p)return;
+    if(!roomCode)mpReset('สร้างห้องไม่สำเร็จ ('+e.type+') ลองใหม่');
+  });
+}
+function joinRoom(){
+  if(!mpPrepare())return;
+  const code=String($('mpInput').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==5)return mpStatus('ใส่รหัสห้องให้ครบ 5 ตัว');
+  mpReset('กำลังเข้าห้อง…');
+  const p=peer=new window.Peer();
+  joinTimer=setTimeout(()=>{if(peer===p&&!roomCode)mpReset('เข้าห้องไม่ได้ ลองใช้ Wi-Fi เดียวกัน หรือให้เพื่อนสร้างห้องใหม่');},20000);
+  p.on('open',()=>{
+    if(peer!==p)return;
+    const c=hostConn=p.connect(MP_PREFIX+code);
+    c.on('open',()=>{if(peer!==p)return;clearTimeout(joinTimer);roomCode=code;conns.set('host',c);mpUI();mpStatus('เข้าห้องแล้ว กด "เข้าเกม" ได้เลย');});
+    c.on('data',m=>{
+      if(peer!==p||!m||typeof m!=='object')return;
+      if(m.t==='full')return mpReset('ห้องเต็มแล้ว (สูงสุด '+MP_MAX+' คน)');
+      if(m.t==='bye')return dropRemote(m.id);
+      onMsg(m);
+    });
+    const gone=()=>{if(peer===p){mpReset('ห้องปิดแล้ว หรือการเชื่อมต่อหลุด');toast('หลุดจากห้อง');}};
+    c.on('close',gone);c.on('error',gone);
+  });
+  p.on('error',e=>{if(peer===p&&!roomCode)mpReset(e.type==='peer-unavailable'?'ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง':'เข้าห้องไม่สำเร็จ ('+e.type+')');});
+}
+function myState(){
+  return{t:'s',n:myName,x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),
+    f:+(driving?driving.h:P.face).toFixed(3),hi:cur,o:outfit[cur],
+    v:driving?driving.type:'',c:driving?driving.color:0,r:riding?1:0,pu:P.punch>0?1:0};
+}
+function broadcast(m){for(const c of conns.values())if(c.open)c.send(m);}
+
+/* ---- ตัวละครของเพื่อน ---- */
+function nameTag(name){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(256,64,g=>{
+    g.fillStyle='rgba(11,16,38,.75)';g.fillRect(0,8,256,48);
+    g.font='bold 32px system-ui, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#8cff3a';g.fillText(name,128,33,240);
+  }),depthTest:false}));
+  s.scale.set(2.4,0.6,1);scene.add(s);return s;
+}
+function remoteRig(hi,o){
+  const rig=makeHero(hi===1?{w:0.52,shirt:OUTFITS[o][0],stripe:0x8cff3a,pants:0x3d5a80,skin:0xe5ab7d,hair:0x161012,shoe:0xe8334f,long:true}
+    :{w:0.6,shirt:OUTFITS[o][0],stripe:0x8cff3a,pants:0x2b3157,skin:0xd99a6c,hair:0x2a1a14,shoe:0xfff4e0,long:false});
+  return rig;
+}
+function onMsg(m){
+  const id=String(m.id||'host');
+  if(m.t==='c'){
+    const r=remotes.get(id),text=CHATS[m.i];
+    if(r&&text){feed(r.name+': '+text);tone(700,900,0.12,0.15,'triangle');}
+    return;
+  }
+  if(m.t==='w'){
+    if(id==='host'&&!isHost){hour=num(m.h,0,24);raining=!!m.r;weatherTimer=999;}
+    return;
+  }
+  if(m.t!=='s')return;
+  let r=remotes.get(id);
+  if(!r){
+    if(remotes.size>=MP_MAX-1)return;
+    r={id,name:cleanName(m.n),has:false,x:0,y:0,z:0,f:0,phase:0,vx:0,vz:0,rigKey:'',vehKey:'',rig:null,mesh:null,tag:null};
+    r.tag=nameTag(r.name);remotes.set(id,r);
+    feed('🟢 '+r.name+' เข้ามาแล้ว');mpUI();
+  }
+  const hi=m.hi===1?1:0,o=Number.isInteger(m.o)&&OUTFITS[m.o]?m.o:0;
+  if(r.rigKey!==hi+'-'+o){if(r.rig)scene.remove(r.rig.root);r.rig=remoteRig(hi,o);r.rigKey=hi+'-'+o;}
+  const v=Object.prototype.hasOwnProperty.call(VT,m.v)?m.v:'',color=num(m.c,0,0xffffff)|0,key=v?v+color:'';
+  if(r.vehKey!==key){
+    if(r.mesh)scene.remove(r.mesh);r.mesh=null;r.vehKey=key;
+    if(v){r.mesh=new THREE.Mesh(vehGeo(v,color),vcMat);addHeadlight(r.mesh,v);scene.add(r.mesh);}
+  }
+  r.v=v;r.riding=!!m.r;r.punch=!!m.pu;
+  r.tx=num(m.x,-1200,1200);r.ty=num(m.y,-2,120);r.tz=num(m.z,-1200,1200);r.tf=num(m.f,-1e6,1e6);
+  if(!r.has||Math.hypot(r.tx-r.x,r.tz-r.z)>25){r.x=r.tx;r.y=r.ty;r.z=r.tz;r.f=r.tf;r.has=true;}
+  r.seen=performance.now();
+}
+function dropRemote(id,quiet){
+  const r=remotes.get(id);if(!r)return;
+  if(r.rig)scene.remove(r.rig.root);if(r.mesh)scene.remove(r.mesh);scene.remove(r.tag);
+  remotes.delete(id);
+  if(riding===id)mpGetOff();
+  if(!quiet){feed('⚪ '+r.name+' ออกจากห้อง');mpUI();}
+}
+function drawRemote(r,dt){
+  const k=Math.min(1,dt*12),ox=r.x,oz=r.z;
+  r.x+=(r.tx-r.x)*k;r.y+=(r.ty-r.y)*k;r.z+=(r.tz-r.z)*k;
+  let d=r.tf-r.f;d=Math.atan2(Math.sin(d),Math.cos(d));r.f+=d*k;
+  if(dt>0){r.vx=(r.x-ox)/dt;r.vz=(r.z-oz)/dt;}
+  const sp=Math.hypot(r.vx,r.vz),g=r.rig,open=r.v==='bike'||r.v==='boat';
+  const vy=r.v==='boat'?-0.5:0;
+  if(r.mesh){r.mesh.position.set(r.x,vy,r.z);r.mesh.rotation.y=r.f;}
+  g.root.visible=!r.riding&&(!r.v||open);
+  g.root.position.set(r.x,r.v?vy+0.15:r.y,r.z);g.root.rotation.y=r.f;
+  if(r.v){
+    g.legL.root.rotation.x=g.legR.root.rotation.x=-1.3;g.legL.joint.rotation.x=g.legR.joint.rotation.x=1.3;
+    g.armL.root.rotation.x=g.armR.root.rotation.x=-1.1;
+  }else{
+    r.phase+=dt*(3+Math.min(sp,9)*1.25);
+    const s=Math.sin(r.phase)*clamp(sp/4,0,1)*0.8;
+    g.legL.root.rotation.x=s;g.legR.root.rotation.x=-s;g.armL.root.rotation.x=-s;g.armR.root.rotation.x=r.punch?-1.6:s;
+    g.legL.joint.rotation.x=g.legR.joint.rotation.x=0;
+  }
+  r.tag.position.set(r.x,(r.v?3:2.6)+(r.v?0:r.y),r.z);
+  r.tag.visible=!r.riding;
+}
+
+/* ---- นั่งรถเพื่อน ---- */
+function mpFriendCar(){
+  if(driving||riding)return null;
+  for(const r of remotes.values())
+    if(r.has&&r.v&&Math.hypot(r.x-P.x,r.z-P.z)<(r.v==='boat'?7:4))return r;
+  return null;
+}
+function mpBoard(){
+  const r=mpFriendCar();if(!r)return false;
+  if(mission){toast('ทำภารกิจอยู่ ขึ้นรถเพื่อนไม่ได้');return true;}
+  endJob(null);riding=r.id;P.vy=0;camYaw=r.f+Math.PI;toast('นั่งรถของ '+r.name);updateButtons();return true;
+}
+function mpOpenRide(){const r=remotes.get(riding);return!!r&&(r.v==='bike'||r.v==='boat');}
+function mpRide(){
+  const r=remotes.get(riding);
+  if(!r||!r.v)return mpGetOff();
+  input.jump=input.attack=false;
+  const back=r.v==='bike'?0.5:0.9;
+  P.x=r.x-Math.sin(r.f)*back;P.z=r.z-Math.cos(r.f)*back;P.y=0;P.face=r.f;P.vx=r.vx;P.vz=r.vz;
+  if(lookId===null&&clockT-lastLook>1.2){let d=r.f+Math.PI-camYaw;d=Math.atan2(Math.sin(d),Math.cos(d));camYaw+=d*0.06;}
+  hero.position.set(P.x,r.v==='boat'?-0.35:0.2,P.z);hero.rotation.y=r.f;
+  legL.root.rotation.x=legR.root.rotation.x=-1.3;legL.joint.rotation.x=legR.joint.rotation.x=1.3;
+}
+function mpGetOff(){
+  if(!riding)return;
+  riding=null;
+  const s=exitSpot({x:P.x,z:P.z,h:P.face,T:VT.sedan})||[SPAWN.x,SPAWN.z];
+  P.x=s[0];P.z=s[1];P.y=0;P.vx=P.vz=0;
+  hero.visible=true;blob.visible=true;legL.root.rotation.x=legR.root.rotation.x=legL.joint.rotation.x=legR.joint.rotation.x=0;
+  animateHero(0);updateButtons();
+}
+
+let weatherSend=0;
+function mpTick(dt){
+  if(!roomCode)return;
+  for(const r of remotes.values())if(r.has)drawRemote(r,dt);
+}
+/* ส่งตำแหน่งด้วยตัวจับเวลา จึงยังส่งอยู่แม้เปิดเมนูหรือแผนที่ */
+setInterval(()=>{
+  if(!roomCode)return;
+  broadcast(myState());
+  if(isHost&&(++weatherSend%20)===0)broadcast({t:'w',h:hour,r:raining?1:0});
+},90);
+
+function openMp(){
+  mpFrom=state==='pause'?'pause':'menu';
+  if(!$('mpName').value)$('mpName').value=store.get('nc_name','');
+  mpUI();setState('mp');
+}
+$('bMulti').onclick=openMp;$('bMulti2').onclick=openMp;
+$('mpHost').onclick=hostRoom;$('mpEnter').onclick=joinRoom;
+$('mpBack').onclick=()=>setState(mpFrom);
+$('mpQuit').onclick=()=>mpReset('ออกจากห้องแล้ว');
+$('mpPlay').onclick=()=>{initAudio();setState('play');streamChunks(P.x,P.z,true);};
+$('mpGo').onclick=()=>{
+  const r=[...remotes.values()].find(r=>r.has);
+  if(!r)return mpStatus('ยังไม่มีเพื่อนในห้อง');
+  if(mission||starCount()>0)return mpStatus('ทำภารกิจหรือโดนตำรวจตามอยู่ วาร์ปไม่ได้');
+  riding=null;if(driving)leaveVehicle(true);
+  const s=exitSpot({x:r.x,z:r.z,h:r.f,T:VT.sedan});
+  if(!s)return mpStatus('เพื่อนอยู่กลางทะเล ลองใหม่เมื่อเพื่อนเข้าฝั่ง');
+  P.x=s[0];P.z=s[1];P.y=0;P.vx=P.vz=0;animateHero(0);streamChunks(P.x,P.z,true);setState('play');
+};
+$('mpShare').onclick=()=>{
+  const link=location.href.split('#')[0]+'#room='+roomCode;
+  const fail=()=>mpStatus('ลิงก์ชวน: '+link);
+  if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>mpStatus('คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย'),fail);else fail();
+};
+for(let i=0;i<CHATS.length;i++){
+  const b=document.createElement('button');b.className='opt';b.textContent=CHATS[i];
+  b.onclick=()=>{$('chatBox').classList.add('hidden');broadcast({t:'c',i});feed(myName+': '+CHATS[i]);};
+  $('chatBox').appendChild(b);
+}
+bindBtn('bChat',()=>$('chatBox').classList.toggle('hidden'));
+{const m=/room=([A-Za-z0-9]{5})/.exec((typeof location!=='undefined'&&location.hash)||'');
+ if(m){$('mpInput').value=m[1].toUpperCase();setTimeout(openMp,0);}}
+
+loadGame();spawnParked();paint(0);paint(1);useRig(cur);parkPartner();$('who').textContent=NAMES[cur];
+applySettings();
+animateHero(0);camYaw=P.face+Math.PI;updateCamera(0);updateSky(0);
+streamChunks(P.x,P.z,true);
+$('bStart').disabled=false;$('bStart').textContent=store.get('nc_save',null)?'เล่นต่อ':'เริ่มเกม';
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
